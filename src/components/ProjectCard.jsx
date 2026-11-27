@@ -44,24 +44,23 @@ export default function ProjectCard({
     visible: {
       clipPath: "inset(0 0 0 0)",
       opacity: 1,
-      transition: shouldReduceMotion ? { duration: 0.3 } : {
-        duration: 0.8,
-        ease: [0.76, 0, 0.24, 1],
-        staggerChildren: 0.1,
-        delayChildren: 0.3
+      transition: shouldReduceMotion ? { duration: 0.2 } : {
+        duration: 0.32,
+        ease: [0.16, 1, 0.3, 1],
+        staggerChildren: 0.04,
+        delayChildren: 0.05
       }
     }
   };
 
   const itemVariants = {
-    hidden: { opacity: 0, y: shouldReduceMotion ? 0 : 30 },
+    hidden: { opacity: 0, y: shouldReduceMotion ? 0 : 16 },
     visible: { 
       opacity: 1, 
       y: 0,
-      transition: shouldReduceMotion ? { duration: 0.3 } : {
-        type: "spring",
-        stiffness: 300,
-        damping: 24
+      transition: shouldReduceMotion ? { duration: 0.15 } : {
+        duration: 0.22,
+        ease: [0.16, 1, 0.3, 1]
       }
     }
   };
@@ -76,13 +75,13 @@ export default function ProjectCard({
   const rotateX = useTransform(mouseYSpring, [-0.5, 0.5], ["15deg", "-15deg"]);
   const rotateY = useTransform(mouseXSpring, [-0.5, 0.5], ["-15deg", "15deg"]);
 
-  const [isCoarse, setIsCoarse] = useState(false);
+  const isCoarseRef = useRef(false);
 
   useEffect(() => {
     if (shouldReduceMotion) return;
 
     const checkCoarse = window.matchMedia('(pointer: coarse)').matches;
-    setIsCoarse(checkCoarse);
+    isCoarseRef.current = checkCoarse;
 
     if (!checkCoarse) return;
 
@@ -128,7 +127,7 @@ export default function ProjectCard({
   }
 
   const handleMouseMove = (e) => {
-    if (shouldReduceMotion || isCoarse) return;
+    if (shouldReduceMotion || isCoarseRef.current) return;
     if (!ref.current) return;
     const rect = ref.current.getBoundingClientRect();
     const width = rect.width;
@@ -146,7 +145,7 @@ export default function ProjectCard({
   };
 
   const handleMouseLeave = () => {
-    if (isCoarse) return;
+    if (isCoarseRef.current) return;
     x.set(0);
     y.set(0);
   };
@@ -198,10 +197,10 @@ export default function ProjectCard({
         </motion.div>
       </div>
       
-      {/* We hide the external links on the card because they are now inside the OpenPanel drawer */}
-      <motion.div variants={itemVariants} className="mt-auto pt-6 flex justify-between items-center opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+      {/* Keep CTA subtly visible on touch/keyboard and brighten on hover */}
+      <motion.div variants={itemVariants} className="mt-auto pt-6 flex justify-between items-center opacity-75 group-hover:opacity-100 transition-opacity duration-300">
         <span className={`text-xs font-mono tracking-wider flex items-center gap-2 text-[#00FFFF]/80`}>
-          VIEW CASE STUDY <i className="fa-solid fa-arrow-right"></i>
+          VIEW CASE STUDY <i className="fa-solid fa-arrow-right" aria-hidden="true"></i>
         </span>
       </motion.div>
     </motion.div>

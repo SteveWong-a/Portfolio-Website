@@ -1,0 +1,178 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-26T21:54:45-06:00",
+  "title": "Design System: Steve Wong Portfolio",
+  "extensions": {
+    "colorMeta": {
+      "obsidian-space": {
+        "role": "neutral",
+        "displayName": "Obsidian Space",
+        "canonical": "#0d1117",
+        "tonalRamp": ["#05070a", "#0d1117", "#161b22", "#21262d", "#30363d", "#484f58", "#8b949e", "#c9d1d9"]
+      },
+      "void-black": {
+        "role": "neutral",
+        "displayName": "Void Black",
+        "canonical": "#050505",
+        "tonalRamp": ["#020202", "#050505", "#0d0d0d", "#1a1a1a", "#2b2b2b", "#444444", "#777777", "#b3b3b3"]
+      },
+      "glass-surface": {
+        "role": "neutral",
+        "displayName": "Glass Surface",
+        "canonical": "rgba(22, 27, 34, 0.75)",
+        "tonalRamp": ["#0d1117", "#161b22", "#1c2128", "#262c36", "#30363d", "#444c56", "#6e7681", "#adbac7"]
+      },
+      "hairline-border": {
+        "role": "neutral",
+        "displayName": "Hairline Border",
+        "canonical": "rgba(48, 54, 61, 0.8)",
+        "tonalRamp": ["#161b22", "#21262d", "#30363d", "#3d444d", "#4d5560", "#656d76", "#8b949e", "#c9d1d9"]
+      },
+      "electric-cyan": {
+        "role": "primary",
+        "displayName": "Electric Cyan",
+        "canonical": "#00FFFF",
+        "tonalRamp": ["#002b2b", "#004d4d", "#007373", "#009999", "#00cccc", "#00ffff", "#66ffff", "#ccffff"]
+      },
+      "telemetry-violet": {
+        "role": "secondary",
+        "displayName": "Telemetry Violet",
+        "canonical": "#bc8cff",
+        "tonalRamp": ["#241442", "#3b216b", "#563299", "#7547c7", "#9969f0", "#bc8cff", "#d6b8ff", "#efe0ff"]
+      },
+      "signal-green": {
+        "role": "tertiary",
+        "displayName": "Signal Green",
+        "canonical": "#3fb950",
+        "tonalRamp": ["#0d2612", "#17421f", "#22612d", "#2e853d", "#3fb950", "#65cc72", "#99de9f", "#d2f2d4"]
+      },
+      "ice-white": {
+        "role": "neutral",
+        "displayName": "Ice White",
+        "canonical": "#f0f6fc",
+        "tonalRamp": ["#21262d", "#484f58", "#6e7681", "#8b949e", "#b1bac4", "#c9d1d9", "#e6edf3", "#f0f6fc"]
+      },
+      "slate-text": {
+        "role": "neutral",
+        "displayName": "Slate Text",
+        "canonical": "#c9d1d9",
+        "tonalRamp": ["#161b22", "#30363d", "#484f58", "#6e7681", "#8b949e", "#adbac7", "#c9d1d9", "#f0f6fc"]
+      },
+      "muted-steel": {
+        "role": "neutral",
+        "displayName": "Muted Steel",
+        "canonical": "#8b949e",
+        "tonalRamp": ["#161b22", "#262c36", "#3d444d", "#545d68", "#6e7681", "#8b949e", "#adbac7", "#d0d7de"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Hero introduction and Flowing Gallery section title." },
+      "headline": { "displayName": "Headline", "purpose": "Major section titles in Fira Code." },
+      "title": { "displayName": "Title", "purpose": "Card titles, modal headings, and column headers." },
+      "body": { "displayName": "Body", "purpose": "Project descriptions, bio copy, and modal case studies." },
+      "label": { "displayName": "Label", "purpose": "Category kickers, skill tags, HUD reticles, and mode badges." }
+    },
+    "shadows": [
+      { "name": "glow-cyan", "value": "0 10px 30px -10px rgba(0, 255, 255, 0.2)", "purpose": "Primary hero CTA and card hover glow." },
+      { "name": "card-hover-cyan", "value": "0 20px 40px rgba(88, 166, 255, 0.3)", "purpose": "Default/Full-Stack project card hover elevation." },
+      { "name": "card-hover-violet", "value": "0 20px 40px rgba(188, 140, 255, 0.3)", "purpose": "AI/Astrophysics project card hover elevation." },
+      { "name": "card-hover-green", "value": "0 20px 40px rgba(63, 185, 80, 0.3)", "purpose": "Data Science/Web project card hover elevation." },
+      { "name": "dock-float", "value": "0 10px 30px rgba(0, 0, 0, 0.5)", "purpose": "Bottom floating dock elevation over content." }
+    ],
+    "motion": [
+      { "name": "spring-snappy", "value": "type: spring, stiffness: 300, damping: 24", "purpose": "Card item reveal and dock icon magnetic spring." },
+      { "name": "spring-gentle", "value": "type: spring, bounce: 0.15, visualDuration: 0.7", "purpose": "Section scroll-reveal entrance." },
+      { "name": "ease-clip", "value": "cubic-bezier(0.76, 0, 0.24, 1)", "purpose": "Project card clip-path reveal." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "High-contrast hero CTA button that lifts with a cyan glow on hover.",
+      "html": "<a href=\"#\" class=\"ds-btn-primary\">LinkedIn Profile</a>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; gap: 8px; background: #f0f6fc; color: #0d1117; padding: 12px 24px; border-radius: 6px; font-weight: 600; font-size: 14px; text-decoration: none; transition: transform 0.2s ease, box-shadow 0.2s ease; } .ds-btn-primary:hover, .ds-btn-primary:focus-visible { transform: translateY(-4px); box-shadow: 0 10px 30px -10px rgba(0, 255, 255, 0.2); outline: 2px solid #00FFFF; outline-offset: 2px; }"
+    },
+    {
+      "name": "Outline Cyan Button",
+      "kind": "button",
+      "refersTo": "button-outline-cyan",
+      "description": "Secondary action button for Resume downloads and Skip Intro.",
+      "html": "<button type=\"button\" class=\"ds-btn-outline\">Download Resume</button>",
+      "css": ".ds-btn-outline { display: inline-flex; align-items: center; gap: 6px; background: transparent; color: #00FFFF; border: 1px solid #00FFFF; padding: 8px 16px; border-radius: 6px; font-weight: 500; font-size: 14px; cursor: pointer; transition: background-color 0.2s ease, color 0.2s ease; } .ds-btn-outline:hover, .ds-btn-outline:focus-visible { background: rgba(0, 255, 255, 0.12); outline: 2px solid #00FFFF; outline-offset: 2px; }"
+    },
+    {
+      "name": "Telemetry Chip",
+      "kind": "chip",
+      "refersTo": "chip-telemetry",
+      "description": "Monospace technology tag used inside project cards and modals.",
+      "html": "<span class=\"ds-chip\">PyTorch</span>",
+      "css": ".ds-chip { display: inline-block; background: rgba(255, 255, 255, 0.05); color: rgba(0, 255, 255, 0.85); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 2px; padding: 6px 12px; font-family: var(--font-fira), monospace; font-size: 12px; letter-spacing: 0.08em; }"
+    },
+    {
+      "name": "Glass Project Card",
+      "kind": "card",
+      "refersTo": "card-glass",
+      "description": "Frosted dark-glass card with top-edge hairline reveal and lift on hover.",
+      "html": "<article class=\"ds-card\"><span class=\"ds-card-kicker\">Machine Learning</span><h3 class=\"ds-card-title\">Project Title</h3><p class=\"ds-card-desc\">Concise summary of the research or engineering project.</p></article>",
+      "css": ".ds-card { position: relative; background: rgba(22, 27, 34, 0.75); backdrop-filter: blur(12px); border: 1px solid rgba(48, 54, 61, 0.8); border-radius: 2px; padding: 32px; color: #c9d1d9; transition: transform 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease; } .ds-card:hover { transform: translateY(-4px); border-color: rgba(0, 255, 255, 0.5); box-shadow: 0 20px 40px rgba(88, 166, 255, 0.25); } .ds-card-kicker { display: block; font-family: var(--font-fira), monospace; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: #00FFFF; margin-bottom: 8px; } .ds-card-title { color: #f0f6fc; font-size: 20px; font-weight: 700; margin: 0 0 8px; } .ds-card-desc { color: #8b949e; font-size: 14px; line-height: 1.6; margin: 0; }"
+    },
+    {
+      "name": "Floating Dock",
+      "kind": "nav",
+      "refersTo": "nav-dock",
+      "description": "Bottom-centered frosted navigation bar with mode and utility controls.",
+      "html": "<nav class=\"ds-dock\"><a href=\"#\" class=\"ds-dock-btn\" aria-label=\"Home\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M3 10.5L12 3l9 7.5V21a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z\"/></svg></a></nav>",
+      "css": ".ds-dock { display: inline-flex; align-items: center; gap: 8px; background: rgba(255, 255, 255, 0.05); backdrop-filter: blur(24px); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 2px; padding: 12px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); } .ds-dock-btn { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 2px; background: rgba(255, 255, 255, 0.05); color: #c9d1d9; border: 1px solid transparent; transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease; } .ds-dock-btn:hover, .ds-dock-btn:focus-visible { background: rgba(255, 255, 255, 0.2); color: #ffffff; border-color: rgba(255, 255, 255, 0.2); outline: none; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Telemetry Observatory",
+    "overview": "This design system treats a software engineering and AI research portfolio like a precision telemetry observatory suspended inside a deep-space particle field. Dark obsidian surfaces recede behind translucent frosted-glass panels and 1px hairline borders, allowing live 3D particle constellations, monospace telemetry labels, and interactive ML deployments to take center stage without visual clutter.\n\nEvery surface balances technical rigor with kinetic restraint: crisp geometric edges (`2px`–`6px` radii) pair with luminous cyan and violet state glows that only awaken on hover, focus, or active inspection. When network bandwidth or GPU capacity is constrained, the system strips back heavy WebGL and continuous motion into a calm, high-contrast static observatory while keeping every piece of content and proof intact.",
+    "keyCharacteristics": [
+      "Translucent dark-glass surfaces (`rgba(22, 27, 34, 0.75)`) framed by 1px hairline borders over a deep obsidian canvas (`#0d1117`).",
+      "Dual-voice typography pairing clean geometric sans-serif (`Inter`) for prose with crisp monospace (`Fira Code`) for section headers, telemetry tags, and mode badges.",
+      "Luminous Electric Cyan (`#00FFFF`), Telemetry Violet (`#bc8cff`), and Signal Green (`#3fb950`) reserved for interactive affordances, domain categories, and status states.",
+      "Adaptive performance (`Auto` / `Lite` / `Full`) that gracefully degrades WebGL particles, custom cursor trails, and horizontal scroll galleries without hiding content."
+    ],
+    "rules": [
+      {
+        "name": "The Signal Over Noise Rule",
+        "body": "Neon accents (`#00FFFF`, `#bc8cff`, `#3fb950`) are reserved for interactive states, category telemetry, and mode indicators—never as full-bleed solid backgrounds.",
+        "section": "colors"
+      },
+      {
+        "name": "The Mode-Color Binding Rule",
+        "body": "Performance mode indicators stay color-coded consistently across Navbar and Dock: Cyan for `Auto`, Green for `Lite`, and Violet for `Full`.",
+        "section": "colors"
+      },
+      {
+        "name": "The Dual-Voice Pairing Rule",
+        "body": "Use `Inter` for human prose and titles; use `Fira Code` for section headers, technical tags, and status telemetry.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat-By-Default Rule",
+        "body": "Cards and containers rest flush with 1px hairline borders (`rgba(255, 255, 255, 0.1)`); luminous shadows appear only in response to hover, focus, or active state.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep `1px` hairline borders (`rgba(255, 255, 255, 0.1)`) and `backdrop-blur` on dark glass surfaces so background particle telemetry remains legible behind cards.",
+      "Do pair `Inter` body text with `Fira Code` monospace labels/headers to preserve the engineering observatory tone.",
+      "Do keep every scroll-reveal element visible (`opacity: 1`) and every interactive flow functional when `Lite` / `prefers-reduced-motion` is active.",
+      "Do use click-toggleable menus (not hover-only `group-hover`) for touch/iPad compatibility."
+    ],
+    "donts": [
+      "Don't apply `* { cursor: none !important; }` globally—scope custom cursor hiding strictly to `@media (pointer: fine)` when the custom cursor is active.",
+      "Don't use bright neon colors (`#00FFFF`, `#bc8cff`, `#3fb950`) as large solid fills; keep them for accents, borders, text highlights, and glows.",
+      "Don't block initial page access behind WebGL or external CDN loading; always preserve the non-blocking Lite Mode fallback."
+    ]
+  }
+}

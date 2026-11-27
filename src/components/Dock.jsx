@@ -1,6 +1,6 @@
 "use client";
 
-import { motion, useMotionValue, useSpring } from 'motion/react';
+import { motion, AnimatePresence, useMotionValue, useSpring } from 'motion/react';
 import { useState, useRef, useEffect } from 'react';
 import useSound from 'use-sound';
 import { useStore } from '@/store/useStore';
@@ -8,6 +8,8 @@ import { useStore } from '@/store/useStore';
 const dockItems = [
   { id: 'home', icon: 'fa-solid fa-house', label: 'Home', href: '#' },
   { id: 'featured', icon: 'fa-solid fa-layer-group', label: 'Gallery', href: '#featured' },
+  { id: 'research', icon: 'fa-solid fa-book-open', label: 'Research', href: '#research' },
+  { id: 'ai-lab', icon: 'fa-solid fa-flask', label: 'AI Lab', href: '#ai-lab' },
   { id: 'experience', icon: 'fa-solid fa-briefcase', label: 'Experience', href: '#experience' },
   { id: 'skills', icon: 'fa-solid fa-code', label: 'Skills', href: '#skills' },
   { id: 'contact', icon: 'fa-solid fa-envelope', label: 'Contact', href: '#contact' },
@@ -59,7 +61,7 @@ function DockItem({ item, index, hoveredIndex, setHoveredIndex, playTick, isRedu
       onMouseLeave={handleMouseLeave}
       animate={{ scale }}
       transition={isReducedMotion ? { duration: 0.15 } : { type: "spring", bounce: 0.5, visualDuration: 0.3 }}
-      className="relative w-10 h-10 sm:w-12 sm:h-12 shrink-0 flex items-center justify-center rounded-sm bg-white/5 hover:bg-white/20 transition-colors border border-transparent hover:border-white/20 group"
+      className="relative w-11 h-11 sm:w-12 sm:h-12 shrink-0 flex items-center justify-center rounded-sm bg-white/5 hover:bg-white/20 transition-colors border border-transparent hover:border-white/20 group"
       aria-label={item.label}
     >
       <motion.div style={isReducedMotion ? undefined : { x: springX, y: springY }} className="flex items-center justify-center w-full h-full">
@@ -103,8 +105,15 @@ export default function Dock() {
         setResumeOpen(false);
       }
     };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setResumeOpen(false);
+    };
     document.addEventListener('pointerdown', handleOutside);
-    return () => document.removeEventListener('pointerdown', handleOutside);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handleOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
   const modeTitle =
@@ -155,7 +164,7 @@ export default function Dock() {
           onClick={cycleMotionMode}
           title={modeTitle}
           aria-label={modeTitle}
-          className={`w-10 h-10 sm:w-12 sm:h-12 shrink-0 flex items-center justify-center rounded-sm transition-colors border cursor-pointer ${modeColorClass}`}
+          className={`w-11 h-11 sm:w-12 sm:h-12 shrink-0 flex items-center justify-center rounded-sm transition-colors border cursor-pointer ${modeColorClass}`}
         >
           <i className={`fa-solid ${modeIcon} text-base sm:text-lg`}></i>
         </motion.button>
@@ -166,7 +175,7 @@ export default function Dock() {
           whileTap={{ scale: 0.95 }}
           onClick={() => setIsMuted(!isMuted)}
           aria-label={isMuted ? 'Unmute UI sounds' : 'Mute UI sounds'}
-          className="w-10 h-10 sm:w-12 sm:h-12 shrink-0 flex items-center justify-center rounded-sm bg-white/5 hover:bg-white/20 text-text-main hover:text-white transition-colors cursor-pointer"
+          className="w-11 h-11 sm:w-12 sm:h-12 shrink-0 flex items-center justify-center rounded-sm bg-white/5 hover:bg-white/20 text-text-main hover:text-white transition-colors cursor-pointer"
         >
           <i className={`fa-solid ${isMuted || isReducedMotion ? 'fa-volume-xmark' : 'fa-volume-high'} text-base sm:text-lg`}></i>
         </motion.button>
@@ -194,20 +203,29 @@ export default function Dock() {
             whileTap={{ scale: 0.95 }}
             onClick={() => setResumeOpen((v) => !v)}
             aria-expanded={resumeOpen}
+            aria-haspopup="menu"
             aria-label="Download Resume"
-            className="w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center rounded-sm bg-[#00FFFF]/20 text-[#00FFFF] border border-[#00FFFF]/30 hover:bg-[#00FFFF]/40 transition-colors cursor-pointer"
+            className="w-11 h-11 sm:w-12 sm:h-12 flex items-center justify-center rounded-sm bg-[#00FFFF]/20 text-[#00FFFF] border border-[#00FFFF]/30 hover:bg-[#00FFFF]/40 transition-colors cursor-pointer"
           >
             <i className="fa-solid fa-file-arrow-down text-base sm:text-lg"></i>
           </motion.button>
 
-          {resumeOpen && (
-            <div className="absolute bottom-full mb-3 right-0 w-48 bg-[#0d1117]/95 border border-white/15 rounded-sm shadow-xl flex flex-col p-2 backdrop-blur-md">
-              <a href="/Steve_Wong_Data_Science_Resume.pdf" target="_blank" download className="block px-4 py-2 text-sm font-mono tracking-wider text-[#00FFFF]/80 hover:text-[#00FFFF] hover:bg-white/5 rounded-sm transition-colors">Data Science / ML</a>
-              <a href="/Steve_Wong_UIUX_Resume.pdf" target="_blank" download className="block px-4 py-2 text-sm font-mono tracking-wider text-[#00FFFF]/80 hover:text-[#00FFFF] hover:bg-white/5 rounded-sm transition-colors">UI / UX Design</a>
-              <a href="/Steve_Wong_FullStack_Resume.pdf" target="_blank" download className="block px-4 py-2 text-sm font-mono tracking-wider text-[#00FFFF]/80 hover:text-[#00FFFF] hover:bg-white/5 rounded-sm transition-colors">Full-Stack SWE</a>
-              <a href="/Steve_Wong_General_Resume.pdf" target="_blank" download className="block px-4 py-2 text-sm font-mono tracking-wider text-[#00FFFF]/80 hover:text-[#00FFFF] hover:bg-white/5 rounded-sm transition-colors">General / Data</a>
-            </div>
-          )}
+          <AnimatePresence>
+            {resumeOpen && (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.94, y: 4 }}
+                animate={{ opacity: 1, scale: 1, y: 0, transition: { duration: 0.15, ease: [0.16, 1, 0.3, 1] } }}
+                exit={{ opacity: 0, scale: 0.94, y: 4, transition: { duration: 0.1, ease: [0.7, 0, 0.84, 0] } }}
+                className="origin-bottom-right absolute bottom-full mb-3 right-0 w-56 bg-[#0d1117]/95 border border-white/15 rounded-sm shadow-xl flex flex-col p-2 backdrop-blur-md"
+              >
+                <a href="/Steve_Wong_AI_Software_Engineer_Resume.pdf" target="_blank" download className="block px-4 py-2 text-sm font-mono tracking-wider text-accent-primary hover:text-white hover:bg-white/5 rounded-sm transition-colors">AI &amp; Software Eng</a>
+                <a href="/Steve_Wong_Data_Science_Resume.pdf" target="_blank" download className="block px-4 py-2 text-sm font-mono tracking-wider text-[#00FFFF]/80 hover:text-[#00FFFF] hover:bg-white/5 rounded-sm transition-colors">Data Science / ML</a>
+                <a href="/Steve_Wong_UIUX_Resume.pdf" target="_blank" download className="block px-4 py-2 text-sm font-mono tracking-wider text-[#00FFFF]/80 hover:text-[#00FFFF] hover:bg-white/5 rounded-sm transition-colors">UI / UX Design</a>
+                <a href="/Steve_Wong_FullStack_Resume.pdf" target="_blank" download className="block px-4 py-2 text-sm font-mono tracking-wider text-[#00FFFF]/80 hover:text-[#00FFFF] hover:bg-white/5 rounded-sm transition-colors">Full-Stack SWE</a>
+                <a href="/Steve_Wong_General_Resume.pdf" target="_blank" download className="block px-4 py-2 text-sm font-mono tracking-wider text-[#00FFFF]/80 hover:text-[#00FFFF] hover:bg-white/5 rounded-sm transition-colors">General / Data</a>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       </motion.nav>
     </div>

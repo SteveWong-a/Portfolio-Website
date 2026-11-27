@@ -16,7 +16,7 @@ const firaCode = Fira_Code({
 
 export const metadata = {
   title: "Steve Wong | Software Engineer & AI Researcher",
-  description: "Portfolio of Steve Wong, UIUC Computer Engineering student specializing in full-stack dev, computer vision, and AI.",
+  description: "Portfolio of Steve Wong, UIUC Computer Science student specializing in full-stack dev, computer vision, and AI.",
   openGraph: {
     type: "website",
     siteName: "Steve Wong Portfolio",

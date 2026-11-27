@@ -90,7 +90,7 @@ export default function InitializerOverlay({ onStart }) {
           className="fixed inset-0 z-[10002] flex flex-col items-center justify-center bg-[#050505] px-6 text-center"
           initial={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.9, ease: "easeInOut" }}
+          transition={{ duration: 0.35, ease: [0.7, 0, 0.84, 0] }}
         >
           <motion.div className="mb-4 text-white/70 font-mono tracking-widest text-sm">
             [ {progress.toString().padStart(3, '0')}% ]

@@ -14,7 +14,7 @@ export default function AILab() {
   const [activeTab, setActiveTab] = useState(TABS[0].id);
 
   return (
-    <section id="ai-lab" className="pt-24 mt-20 border-t border-card-border/50 scroll-reveal opacity-0">
+    <section id="ai-lab" className="pt-24 mt-20 border-t border-card-border/50 scroll-reveal">
       <div className="mb-12">
         <h2 className="text-3xl font-bold text-white mb-2 font-fira tracking-tight">AI Lab Deployments</h2>
         <p className="text-text-muted">Live machine learning endpoints and interactive models.</p>
@@ -47,7 +47,7 @@ export default function AILab() {
 
         {/* Tab Content */}
         <div className="relative min-h-[500px]">
-          <AnimatePresence mode="wait">
+          <AnimatePresence mode="popLayout">
             {activeTab === 'sketch' && <SketchRetrieval key="sketch" />}
             {activeTab === 'gaze' && <GazeAnywhere key="gaze" />}
             {activeTab === 'drawing' && <AIDrawingPredictor key="drawing" />}
@@ -100,9 +100,9 @@ function LazyDemoFrame({ src, title, sandbox }) {
 function SketchRetrieval() {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -10 }}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0, transition: { duration: 0.18, ease: [0.16, 1, 0.3, 1] } }}
+      exit={{ opacity: 0, y: -6, transition: { duration: 0.1, ease: [0.7, 0, 0.84, 0] } }}
       className="flex flex-col h-full w-full"
     >
       <div className="flex flex-wrap justify-between items-center gap-2 mb-4">
@@ -127,9 +127,9 @@ function SketchRetrieval() {
 function GazeAnywhere() {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -10 }}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0, transition: { duration: 0.18, ease: [0.16, 1, 0.3, 1] } }}
+      exit={{ opacity: 0, y: -6, transition: { duration: 0.1, ease: [0.7, 0, 0.84, 0] } }}
       className="flex flex-col h-full w-full"
     >
       <div className="flex flex-wrap justify-between items-center gap-2 mb-4">
@@ -153,9 +153,9 @@ function GazeAnywhere() {
 function AIDrawingPredictor() {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -10 }}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0, transition: { duration: 0.18, ease: [0.16, 1, 0.3, 1] } }}
+      exit={{ opacity: 0, y: -6, transition: { duration: 0.1, ease: [0.7, 0, 0.84, 0] } }}
       className="flex flex-col h-full w-full"
     >
       <div className="flex flex-wrap justify-between items-center gap-2 mb-4">

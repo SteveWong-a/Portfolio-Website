@@ -10,6 +10,7 @@ import { gsap } from 'gsap';
 import { useReducedMotion, useScroll, useVelocity, useSpring } from 'motion/react';
 import { useStore } from '@/store/useStore';
 import { useGalleryStore } from '@/store/useGalleryStore';
+import { CONSTELLATION_DESIGNS, CONSTELLATION_MAP, resolveVisitorDesign } from '@/lib/constellations';
 
 export default function ThreeBackground({ isStarted }) {
     const canvasRef = useRef(null);
@@ -365,6 +366,16 @@ export default function ThreeBackground({ isStarted }) {
 
             fillSide(0, half, -1);
             fillSide(half, particleCount - half, 1);
+            return arr;
+        }
+
+        function getDispersedSkyShape(particleCount) {
+            const arr = new Float32Array(particleCount * 3);
+            for (let i = 0; i < particleCount; i++) {
+                arr[i * 3] = (Math.random() - 0.5) * 180;
+                arr[i * 3 + 1] = (Math.random() - 0.5) * 110;
+                arr[i * 3 + 2] = (Math.random() - 0.5) * 70 - 15;
+            }
             return arr;
         }
 
@@ -1053,6 +1064,270 @@ export default function ThreeBackground({ isStarted }) {
         scene.add(bgParticles);
 
         // ============================================================
+        // 4c. VISITOR CONSTELLATIONS (World-space web integrated with particles)
+        // ============================================================
+        const visitorConstellationRoot = new THREE.Group();
+        visitorConstellationRoot.visible = false;
+        // Anchor in world space at the #connect-the-stars scroll camera target (progress ~0.90)
+        // so constellations scroll consistently with the background particles.
+        const ANCHOR_PROGRESS = 0.90;
+        const anchorTheta = ANCHOR_PROGRESS * (Math.PI / 4);
+        const anchorCamY = -(ANCHOR_PROGRESS * 20);
+        visitorConstellationRoot.position.set(
+            0,
+            anchorCamY + 32 * Math.sin(anchorTheta) + 1.5,
+            50 - 32 * Math.cos(anchorTheta)
+        );
+        visitorConstellationRoot.rotation.x = anchorTheta;
+        scene.add(visitorConstellationRoot);
+        let constellationFade = 0;
+
+        const constellationStarVertexShader = `
+            ${noiseGLSL}
+
+            uniform float uTime;
+            uniform float uPointScale;
+            attribute float aRandom;
+            varying float vAlpha;
+            varying float vAngle;
+
+            void main() {
+                vec3 pos = position;
+                // Oscillate along a 3D Simplex Noise slope field like the background particles
+                float nx = snoise(pos * 0.18 + vec3(uTime * 0.32, 0.0, 0.0));
+                float ny = snoise(pos * 0.18 + vec3(0.0, uTime * 0.32, 100.0));
+                float nz = snoise(pos * 0.18 + vec3(0.0, 0.0, uTime * 0.32 + 200.0));
+
+                pos.x += nx * 0.26;
+                pos.y += ny * 0.26;
+                pos.z += nz * 0.14;
+
+                vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+                gl_PointSize = uPointScale * (50.0 / max(-mvPosition.z, 1.0));
+                gl_Position = projectionMatrix * mvPosition;
+
+                vAlpha = 0.95 + aRandom * 0.05;
+                vAngle = aRandom * 3.14159 + uTime * 0.45 + (nx + ny) * 0.55;
+            }
+        `;
+
+        const constellationStarFragmentShader = `
+            uniform vec3 uColor;
+            uniform float uOpacityBoost;
+            varying float vAlpha;
+            varying float vAngle;
+
+            void main() {
+                vec2 center = gl_PointCoord - vec2(0.5);
+                float cosA = cos(vAngle);
+                float sinA = sin(vAngle);
+                vec2 rotated = vec2(
+                    center.x * cosA - center.y * sinA,
+                    center.x * sinA + center.y * cosA
+                );
+                // High-intensity slim oscillating slope-field vector dash
+                float dashX = smoothstep(0.5, 0.22, abs(rotated.x));
+                float dashY = smoothstep(0.13, 0.04, abs(rotated.y));
+                float alpha = clamp(dashX * dashY * vAlpha * uOpacityBoost * 1.5, 0.0, 1.0);
+                if (alpha < 0.01) discard;
+                gl_FragColor = vec4(uColor * 1.75, alpha);
+            }
+        `;
+
+        const constellationGroups = [];
+        const constellationHitMeshes = [];
+        const constellationHitGeo = new THREE.SphereGeometry(3.5, 10, 10);
+        // NOTE: Three.js Raycaster skips materials with visible:false; use opacity:0 instead
+        const constellationHitMat = new THREE.MeshBasicMaterial({
+            transparent: true,
+            opacity: 0,
+            depthWrite: false,
+        });
+        let webLineSegs = null;
+        let webLineGeo = null;
+        let webLineMat = null;
+        let webPairIndices = [];
+        let currentScrollProgress = 0;
+        const _labelWorldVec = new THREE.Vector3();
+        const _dragPlane = new THREE.Plane();
+        const _dragHit = new THREE.Vector3();
+        const _dragStartWorld = new THREE.Vector3();
+        let draggedGroup = null;
+        let dragInitialOffsetX = 0;
+        let dragInitialOffsetY = 0;
+
+        function clearVisitorConstellations() {
+            if (webLineSegs) {
+                visitorConstellationRoot.remove(webLineSegs);
+                if (webLineGeo) webLineGeo.dispose();
+                if (webLineMat) webLineMat.dispose();
+                webLineSegs = null;
+                webLineGeo = null;
+                webLineMat = null;
+            }
+            for (let i = 0; i < constellationGroups.length; i++) {
+                const g = constellationGroups[i];
+                if (g.userData.starGeo) g.userData.starGeo.dispose();
+                if (g.userData.starMat) g.userData.starMat.dispose();
+                if (g.userData.lineGeo) g.userData.lineGeo.dispose();
+                if (g.userData.lineMat) g.userData.lineMat.dispose();
+                visitorConstellationRoot.remove(g);
+            }
+            constellationGroups.length = 0;
+            constellationHitMeshes.length = 0;
+            webPairIndices = [];
+            draggedGroup = null;
+        }
+
+        function rebuildVisitorConstellations(visitorList) {
+            clearVisitorConstellations();
+            if (!Array.isArray(visitorList) || visitorList.length === 0) return;
+
+            const isDesktop = window.innerWidth >= 768;
+            const cols = Math.max(2, Math.min(4, Math.ceil(Math.sqrt(Math.max(visitorList.length, 4)))));
+            const rows = Math.ceil(visitorList.length / cols);
+            const spacingX = isDesktop ? 10.5 : 7.5;
+            const spacingY = 7.2;
+            const centers = [];
+            const PARTICLES_PER_STAR = 3;
+
+            for (let i = 0; i < visitorList.length; i++) {
+                const visitor = visitorList[i];
+                const design = resolveVisitorDesign(visitor);
+                const col = i % cols;
+                const row = Math.floor(i / cols);
+                const jitterX = Math.sin(i * 2.31) * 1.4;
+                const jitterY = Math.cos(i * 1.73) * 1.0;
+                const x = (col - (cols - 1) / 2) * spacingX + jitterX;
+                const y = ((rows - 1) / 2 - row) * spacingY + jitterY;
+                const z = Math.sin(i * 3.17) * 2.5;
+                centers.push([x, y, z]);
+
+                const group = new THREE.Group();
+                group.position.set(x, y, z);
+
+                const color = new THREE.Color(design.color);
+                const starCount = design.stars.length;
+                const totalParticles = starCount * PARTICLES_PER_STAR;
+                const starPos = new Float32Array(totalParticles * 3);
+                const starRand = new Float32Array(totalParticles);
+                for (let s = 0; s < starCount; s++) {
+                    const baseSx = design.stars[s][0] * 2.3;
+                    const baseSy = design.stars[s][1] * 2.3;
+                    for (let p = 0; p < PARTICLES_PER_STAR; p++) {
+                        const idx = s * PARTICLES_PER_STAR + p;
+                        const angle = (p / PARTICLES_PER_STAR) * Math.PI * 2;
+                        const r = p === 0 ? 0 : 0.14 + (p % 3) * 0.08;
+                        starPos[idx * 3] = baseSx + Math.cos(angle) * r;
+                        starPos[idx * 3 + 1] = baseSy + Math.sin(angle) * r;
+                        starPos[idx * 3 + 2] = ((p % 3) - 1) * 0.12;
+                        starRand[idx] = ((idx * 0.618) % 1);
+                    }
+                }
+
+                const starGeo = new THREE.BufferGeometry();
+                starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+                starGeo.setAttribute('aRandom', new THREE.BufferAttribute(starRand, 1));
+
+                const starMat = new THREE.ShaderMaterial({
+                    uniforms: {
+                        uTime: { value: 0 },
+                        uPointScale: { value: 5.5 },
+                        uColor: { value: color },
+                        uOpacityBoost: { value: 1.0 },
+                    },
+                    vertexShader: constellationStarVertexShader,
+                    fragmentShader: constellationStarFragmentShader,
+                    transparent: true,
+                    depthWrite: false,
+                    blending: THREE.AdditiveBlending,
+                });
+
+                const starPoints = new THREE.Points(starGeo, starMat);
+                group.add(starPoints);
+
+                const linePos = new Float32Array(design.edges.length * 6);
+                for (let e = 0; e < design.edges.length; e++) {
+                    const [a, b] = design.edges[e];
+                    const sA = design.stars[a] || [0, 0];
+                    const sB = design.stars[b] || [0, 0];
+                    linePos[e * 6] = sA[0] * 2.3;
+                    linePos[e * 6 + 1] = sA[1] * 2.3;
+                    linePos[e * 6 + 2] = 0;
+                    linePos[e * 6 + 3] = sB[0] * 2.3;
+                    linePos[e * 6 + 4] = sB[1] * 2.3;
+                    linePos[e * 6 + 5] = 0;
+                }
+                const lineGeo = new THREE.BufferGeometry();
+                lineGeo.setAttribute('position', new THREE.BufferAttribute(linePos, 3));
+                const whiterLineColor = color.clone().lerp(new THREE.Color('#ffffff'), 0.9);
+                const lineMat = new THREE.LineBasicMaterial({
+                    color: whiterLineColor,
+                    transparent: true,
+                    opacity: 0.85,
+                    blending: THREE.AdditiveBlending,
+                });
+                const lineSegs = new THREE.LineSegments(lineGeo, lineMat);
+                group.add(lineSegs);
+
+                const hitMesh = new THREE.Mesh(constellationHitGeo, constellationHitMat);
+                hitMesh.userData = { visitorId: visitor.id, group };
+                group.add(hitMesh);
+                constellationHitMeshes.push(hitMesh);
+
+                group.userData = {
+                    visitorId: visitor.id,
+                    baseX: x,
+                    baseY: y,
+                    baseZ: z,
+                    dragOffsetX: 0,
+                    dragOffsetY: 0,
+                    phase: i * 1.15,
+                    starGeo,
+                    starMat,
+                    lineGeo,
+                    lineMat,
+                };
+
+                visitorConstellationRoot.add(group);
+                constellationGroups.push(group);
+            }
+
+            // Faint white-tinted web filaments connecting adjacent constellations across the sky
+            if (centers.length > 1) {
+                webPairIndices = [];
+                for (let i = 0; i < centers.length; i++) {
+                    if (i + 1 < centers.length) webPairIndices.push([i, i + 1]);
+                    if (i + cols < centers.length) webPairIndices.push([i, i + cols]);
+                }
+                const webPos = new Float32Array(webPairIndices.length * 6);
+                for (let w = 0; w < webPairIndices.length; w++) {
+                    const [idxA, idxB] = webPairIndices[w];
+                    const cA = centers[idxA];
+                    const cB = centers[idxB];
+                    webPos[w * 6] = cA[0];
+                    webPos[w * 6 + 1] = cA[1];
+                    webPos[w * 6 + 2] = cA[2];
+                    webPos[w * 6 + 3] = cB[0];
+                    webPos[w * 6 + 4] = cB[1];
+                    webPos[w * 6 + 5] = cB[2];
+                }
+                webLineGeo = new THREE.BufferGeometry();
+                webLineGeo.setAttribute('position', new THREE.BufferAttribute(webPos, 3));
+                webLineMat = new THREE.LineBasicMaterial({
+                    color: new THREE.Color('#ffffff'),
+                    transparent: true,
+                    opacity: 0.35,
+                    blending: THREE.AdditiveBlending,
+                });
+                webLineSegs = new THREE.LineSegments(webLineGeo, webLineMat);
+                visitorConstellationRoot.add(webLineSegs);
+            }
+        }
+
+        rebuildVisitorConstellations(useGalleryStore.getState().visitors);
+
+        // ============================================================
         // 5. SHAPE UPDATE UTILITY
         // ============================================================
 
@@ -1219,6 +1494,78 @@ export default function ThreeBackground({ isStarted }) {
             window.addEventListener('mouseup', handleMouseUpBH);
             window.addEventListener('keyup', handleKeyUpBH);
 
+            const handleConstellationClick = (e) => {
+                if (sectionMode !== 'connect-the-stars') return;
+                if (e.target && e.target.closest && e.target.closest('button, a, input, form, label')) return;
+                mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+                mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+                raycaster.setFromCamera(mouse, camera);
+                const hits = raycaster.intersectObjects(constellationHitMeshes, false);
+                if (hits.length > 0 && hits[0].object.userData.visitorId) {
+                    useGalleryStore.getState().setSelectedVisitorId(hits[0].object.userData.visitorId);
+                }
+            };
+            const handleConstellationHover = (e) => {
+                if (!visitorConstellationRoot.visible) return;
+                mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+                mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+
+                if (draggedGroup) {
+                    raycaster.setFromCamera(mouse, camera);
+                    if (raycaster.ray.intersectPlane(_dragPlane, _dragHit)) {
+                        const localDelta = _dragHit.clone().sub(_dragStartWorld);
+                        const invQuat = visitorConstellationRoot.quaternion.clone().invert();
+                        localDelta.applyQuaternion(invQuat);
+                        draggedGroup.userData.dragOffsetX = dragInitialOffsetX + localDelta.x;
+                        draggedGroup.userData.dragOffsetY = dragInitialOffsetY + localDelta.y;
+                    }
+                    return;
+                }
+
+                if (e.target && e.target.closest && e.target.closest('button, a, input, form, label')) {
+                    if (useGalleryStore.getState().hoveredVisitorId !== null) {
+                        useGalleryStore.getState().setHoveredVisitorId(null);
+                    }
+                    return;
+                }
+                raycaster.setFromCamera(mouse, camera);
+                const hits = raycaster.intersectObjects(constellationHitMeshes, false);
+                const nextHover = hits.length > 0 ? hits[0].object.userData.visitorId || null : null;
+                if (useGalleryStore.getState().hoveredVisitorId !== nextHover) {
+                    useGalleryStore.getState().setHoveredVisitorId(nextHover);
+                }
+            };
+
+            const handleConstellationPointerDown = (e) => {
+                if (!visitorConstellationRoot.visible || e.shiftKey) return;
+                if (e.target && e.target.closest && e.target.closest('button, a, input, form, label')) return;
+                mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+                mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+                raycaster.setFromCamera(mouse, camera);
+                const hits = raycaster.intersectObjects(constellationHitMeshes, false);
+                if (hits.length > 0 && hits[0].object.userData.group) {
+                    draggedGroup = hits[0].object.userData.group;
+                    dragInitialOffsetX = draggedGroup.userData.dragOffsetX;
+                    dragInitialOffsetY = draggedGroup.userData.dragOffsetY;
+                    const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(visitorConstellationRoot.quaternion);
+                    const groupWorldPos = new THREE.Vector3();
+                    draggedGroup.getWorldPosition(groupWorldPos);
+                    _dragPlane.setFromNormalAndCoplanarPoint(normal, groupWorldPos);
+                    raycaster.ray.intersectPlane(_dragPlane, _dragStartWorld);
+                    useGalleryStore.getState().setSelectedVisitorId(draggedGroup.userData.visitorId);
+                    useGalleryStore.getState().setHoveredVisitorId(draggedGroup.userData.visitorId);
+                }
+            };
+
+            const handleConstellationPointerUp = () => {
+                draggedGroup = null;
+            };
+
+            window.addEventListener('pointermove', handleConstellationHover, { passive: true });
+            window.addEventListener('pointerdown', handleConstellationPointerDown);
+            window.addEventListener('pointerup', handleConstellationPointerUp);
+            window.addEventListener('click', handleConstellationClick);
+
             const clock = new THREE.Clock();
 
             function animate() {
@@ -1265,6 +1612,85 @@ export default function ThreeBackground({ isStarted }) {
                 // When in section mode, track particles to camera so they stay visible
                 if (sectionMode && useGalleryStore.getState().isIntroFinished && !useGalleryStore.getState().isGravityEnabled) {
                     particles.position.y = camera.position.y;
+                }
+
+                // Smoothly fade in/out Visitor Constellations in world space so they scroll with the background particles
+                const targetSkyVisible = useGalleryStore.getState().isConstellationVisible && useGalleryStore.getState().isIntroFinished;
+                const targetFade = targetSkyVisible ? 1.0 : 0.0;
+                constellationFade += (targetFade - constellationFade) * 0.06;
+                visitorConstellationRoot.visible = constellationFade > 0.01;
+
+                if (visitorConstellationRoot.visible) {
+                    // Move cohesively with scroll & the background particle sway
+                    const camForwardY = Math.sin(camera.rotation.x);
+                    const camForwardZ = -Math.cos(camera.rotation.x);
+                    const scrollOffsetY = (currentScrollProgress - 0.90) * 32.0;
+                    visitorConstellationRoot.position.set(
+                        0,
+                        camera.position.y + 32 * camForwardY + 2.5 + scrollOffsetY,
+                        camera.position.z + 32 * camForwardZ
+                    );
+                    visitorConstellationRoot.rotation.x = camera.rotation.x;
+                    visitorConstellationRoot.rotation.y = particles.rotation.y * 0.5;
+                    visitorConstellationRoot.updateMatrixWorld(true);
+
+                    const activeVisitorId = useGalleryStore.getState().hoveredVisitorId;
+                    const stageEl = document.querySelector('[data-constellation-sky-stage]');
+                    const stageRect = stageEl ? stageEl.getBoundingClientRect() : null;
+                    const activeLabelEl = document.querySelector('[data-constellation-hover-label]');
+
+                    let foundActiveLabel = false;
+                    for (let i = 0; i < constellationGroups.length; i++) {
+                        const cg = constellationGroups[i];
+                        const isSel = cg.userData.visitorId === activeVisitorId;
+                        // Organic multi-axis drift + user cursor drag offset
+                        cg.position.x = cg.userData.baseX + cg.userData.dragOffsetX + Math.sin(staticElapsed * 0.42 + cg.userData.phase) * 0.55;
+                        cg.position.y = cg.userData.baseY + cg.userData.dragOffsetY + Math.cos(staticElapsed * 0.55 + cg.userData.phase * 1.3) * 0.45;
+                        cg.position.z = cg.userData.baseZ + Math.sin(staticElapsed * 0.35 + cg.userData.phase * 0.7) * 0.5;
+                        cg.rotation.z = Math.sin(staticElapsed * 0.3 + cg.userData.phase) * 0.06;
+                        const targetScale = isSel ? 1.18 : 1.0;
+                        cg.scale.x += (targetScale - cg.scale.x) * 0.08;
+                        cg.scale.y += (targetScale - cg.scale.y) * 0.08;
+                        cg.userData.starMat.uniforms.uTime.value = staticElapsed;
+                        cg.userData.starMat.uniforms.uPointScale.value = isSel ? 25.0 : 20.0;
+                        cg.userData.starMat.uniforms.uOpacityBoost.value = (isSel ? 1.4 : 1.2) * constellationFade;
+                        cg.userData.lineMat.opacity = (isSel ? 1.0 : 0.82) * constellationFade;
+
+                        if (isSel && activeLabelEl && stageRect) {
+                            _labelWorldVec.set(0, 0.4, 0).applyMatrix4(cg.matrixWorld).project(camera);
+                            const sx = (_labelWorldVec.x * 0.5 + 0.5) * window.innerWidth - stageRect.left;
+                            const sy = (-_labelWorldVec.y * 0.5 + 0.5) * window.innerHeight - stageRect.top;
+                            const clampedX = Math.max(90, Math.min(stageRect.width - 90, sx));
+                            const clampedY = Math.max(24, Math.min(stageRect.height - 56, sy));
+                            activeLabelEl.style.transform = `translate3d(${clampedX}px, ${clampedY}px, 0) translate(-50%, -50%)`;
+                            activeLabelEl.style.opacity = _labelWorldVec.z < 1 ? String(constellationFade) : '0';
+                            foundActiveLabel = true;
+                        }
+                    }
+
+                    // Update web filaments dynamically as constellations drift or are dragged
+                    if (webLineGeo && webLineMat && webPairIndices.length > 0) {
+                        const webAttr = webLineGeo.attributes.position;
+                        for (let w = 0; w < webPairIndices.length; w++) {
+                            const [idxA, idxB] = webPairIndices[w];
+                            const gA = constellationGroups[idxA];
+                            const gB = constellationGroups[idxB];
+                            if (gA && gB) {
+                                webAttr.array[w * 6] = gA.position.x;
+                                webAttr.array[w * 6 + 1] = gA.position.y;
+                                webAttr.array[w * 6 + 2] = gA.position.z;
+                                webAttr.array[w * 6 + 3] = gB.position.x;
+                                webAttr.array[w * 6 + 4] = gB.position.y;
+                                webAttr.array[w * 6 + 5] = gB.position.z;
+                            }
+                        }
+                        webAttr.needsUpdate = true;
+                        webLineMat.opacity = 0.35 * constellationFade;
+                    }
+
+                    if (!foundActiveLabel && activeLabelEl) {
+                        activeLabelEl.style.opacity = '0';
+                    }
                 }
 
                 // Progressive black hole strength ramp while held
@@ -1389,10 +1815,12 @@ export default function ThreeBackground({ isStarted }) {
                     renderer.setRenderTarget(renderTarget);
                     renderer.render(scene, camera);
 
-                    // 2. Track Scroll Velocity for Signature Post-Processing
+                    // 2. Track Scroll Velocity for Signature Post-Processing (dampened when constellations are visible)
                     if (!reduceMotionRef.current && useGalleryStore.getState().isIntroFinished) {
                         const velocity = smoothVelocity.get();
-                        const targetAberration = Math.min(Math.abs(velocity) * 0.00003, 0.1);
+                        const aberrationScale = visitorConstellationRoot.visible ? 0.000008 : 0.00003;
+                        const maxAberration = visitorConstellationRoot.visible ? 0.025 : 0.1;
+                        const targetAberration = Math.min(Math.abs(velocity) * aberrationScale, maxAberration);
                         postMaterial.uniforms.uOffset.value = targetAberration;
                     } else {
                         postMaterial.uniforms.uOffset.value = 0.0;
@@ -1426,8 +1854,32 @@ export default function ThreeBackground({ isStarted }) {
 
             const unsubscribeGallery = useGalleryStore.subscribe(
                 (state, prevState) => {
+                    if (state.visitors !== prevState.visitors) {
+                        rebuildVisitorConstellations(state.visitors);
+                    }
+
                     // Do not interrupt the majestic intro animation
                     if (!state.isIntroFinished) return;
+
+                    if (state.isConstellationVisible !== prevState.isConstellationVisible) {
+                        if (state.isConstellationVisible) {
+                            sectionMode = 'connect-the-stars';
+                            visitorConstellationRoot.visible = true;
+                            updatePositionsToShape(getDispersedSkyShape(3000));
+                            gsap.killTweensOf(material.uniforms.uProgress);
+                            gsap.to(material.uniforms.uProgress, { value: 1.0, duration: 2.5, ease: "power3.out" });
+                            gsap.to(material.uniforms.uDriftStrength, { value: 0.35, duration: 2.5, ease: "power3.out" });
+                            gsap.to(material.uniforms.uColor.value, { r: 0.44, g: 0.71, b: 1.0, duration: 2.0 });
+                        } else if (sectionMode === 'connect-the-stars') {
+                            sectionMode = null;
+                            visitorConstellationRoot.visible = false;
+                            updatePositionsToShape(getDefaultFieldPositions(3000));
+                            gsap.killTweensOf(material.uniforms.uProgress);
+                            gsap.to(material.uniforms.uProgress, { value: 1.0, duration: 2.0, ease: "power3.out" });
+                            gsap.to(material.uniforms.uDriftStrength, { value: 0.1, duration: 2.0, ease: "power3.out" });
+                            gsap.to(material.uniforms.uColor.value, { r: 0.345, g: 0.651, b: 1.0, duration: 2.0 });
+                        }
+                    }
 
                     if (state.activeShape !== prevState.activeShape) {
                         let newTarget;
@@ -1622,6 +2074,7 @@ export default function ThreeBackground({ isStarted }) {
                     scroll((progress) => {
                         // progress is 0 to 1
                         // Move the camera down and tilt it as the user scrolls
+                        currentScrollProgress = progress;
                         camera.position.y = -(progress * 20);
                         camera.rotation.x = progress * (Math.PI / 4);
                     });
@@ -1647,7 +2100,9 @@ export default function ThreeBackground({ isStarted }) {
 
                     // Determine the active section
                     let activeSection = null;
-                    if (intersectingSections.has('ai-lab')) {
+                    if (intersectingSections.has('connect-the-stars')) {
+                        activeSection = 'connect-the-stars';
+                    } else if (intersectingSections.has('ai-lab')) {
                         activeSection = 'ai-lab';
                     } else if (intersectingSections.has('experience')) {
                         activeSection = 'experience';
@@ -1656,12 +2111,18 @@ export default function ThreeBackground({ isStarted }) {
                     if (activeSection && activeSection !== sectionMode) {
                         sectionMode = activeSection;
 
-                        // Generate the appropriate split shape
+                        // Generate the appropriate shape
                         let newTarget;
-                        if (activeSection === 'ai-lab') {
-                            newTarget = getSplitAILabShape(SCROLL_PC);
+                        if (activeSection === 'connect-the-stars') {
+                            newTarget = getDispersedSkyShape(SCROLL_PC);
+                            visitorConstellationRoot.visible = true;
                         } else {
-                            newTarget = getSplitExperienceShape(SCROLL_PC);
+                            visitorConstellationRoot.visible = false;
+                            if (activeSection === 'ai-lab') {
+                                newTarget = getSplitAILabShape(SCROLL_PC);
+                            } else {
+                                newTarget = getSplitExperienceShape(SCROLL_PC);
+                            }
                         }
 
                         // Reset mesh transforms and enable normal rotation
@@ -1669,9 +2130,9 @@ export default function ThreeBackground({ isStarted }) {
                         gsap.to(particles.position, { x: 0, z: 0, duration: 3.0, ease: "power3.out" });
                         gsap.to(particles.rotation, { x: 0, y: 0, z: 0, duration: 3.0, ease: "power3.out" });
                         gsap.to(material.uniforms.uScale, { value: 1.0, duration: 3.0, ease: "power3.out" });
-                        gsap.to(material.uniforms.uDriftStrength, { value: 0.08, duration: 3.0, ease: "power3.out" });
+                        gsap.to(material.uniforms.uDriftStrength, { value: activeSection === 'connect-the-stars' ? 0.35 : 0.08, duration: 3.0, ease: "power3.out" });
 
-                        // Morph to the split shape
+                        // Morph to the target shape
                         updatePositionsToShape(newTarget);
                         gsap.killTweensOf(material.uniforms.uProgress);
                         gsap.to(material.uniforms.uProgress, {
@@ -1681,7 +2142,9 @@ export default function ThreeBackground({ isStarted }) {
                         });
 
                         // Subtle color shift per section
-                        if (activeSection === 'ai-lab') {
+                        if (activeSection === 'connect-the-stars') {
+                            gsap.to(material.uniforms.uColor.value, { r: 0.44, g: 0.71, b: 1.0, duration: 2.5 });
+                        } else if (activeSection === 'ai-lab') {
                             gsap.to(material.uniforms.uColor.value, { r: 0.45, g: 0.55, b: 1.0, duration: 2.5 });
                         } else {
                             gsap.to(material.uniforms.uColor.value, { r: 0.2, g: 0.9, b: 0.5, duration: 2.5 });
@@ -1691,8 +2154,9 @@ export default function ThreeBackground({ isStarted }) {
                         gsap.to(bgMaterial.uniforms.uColor.value, { r: 0.345, g: 0.651, b: 1.0, duration: 2.5 });
 
                     } else if (!activeSection && sectionMode) {
-                        // Both sections left viewport — restore default scattered field
+                        // Sections left viewport — restore default scattered field
                         sectionMode = null;
+                        visitorConstellationRoot.visible = false;
                         const defaultTarget = getDefaultFieldPositions(SCROLL_PC);
                         updatePositionsToShape(defaultTarget);
                         gsap.killTweensOf(material.uniforms.uProgress);
@@ -1711,8 +2175,10 @@ export default function ThreeBackground({ isStarted }) {
                 // Observe the target sections
                 const aiLabEl = document.getElementById('ai-lab');
                 const experienceEl = document.getElementById('experience');
+                const constellationEl = document.getElementById('connect-the-stars');
                 if (aiLabEl) sectionObserver.observe(aiLabEl);
                 if (experienceEl) sectionObserver.observe(experienceEl);
+                if (constellationEl) sectionObserver.observe(constellationEl);
 
                 // Store for cleanup
                 window.__sectionObserver = sectionObserver;
@@ -1765,6 +2231,13 @@ export default function ThreeBackground({ isStarted }) {
                 window.removeEventListener('mousedown', handleMouseDownBH);
                 window.removeEventListener('mouseup', handleMouseUpBH);
                 window.removeEventListener('keyup', handleKeyUpBH);
+                window.removeEventListener('pointermove', handleConstellationHover);
+                window.removeEventListener('pointerdown', handleConstellationPointerDown);
+                window.removeEventListener('pointerup', handleConstellationPointerUp);
+                window.removeEventListener('click', handleConstellationClick);
+                clearVisitorConstellations();
+                constellationHitGeo.dispose();
+                constellationHitMat.dispose();
                 if (window.__sectionObserver) {
                     window.__sectionObserver.disconnect();
                     window.__sectionObserver = null;
@@ -1793,7 +2266,7 @@ export default function ThreeBackground({ isStarted }) {
                 if (cleanupFn) cleanupFn();
             });
         };
-    }, []);
+    }, [smoothVelocity]);
 
     if (!isVisible) return null;
 

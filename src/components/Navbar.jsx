@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import { useGalleryStore } from '../store/useGalleryStore';
 import { useStore } from '../store/useStore';
 
@@ -31,28 +32,27 @@ export default function Navbar() {
         setResumeOpen(false);
       }
     };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setResumeOpen(false);
+        setMobileMenuOpen(false);
+      }
+    };
     document.addEventListener('pointerdown', handleOutsideClick);
-    return () => document.removeEventListener('pointerdown', handleOutsideClick);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handleOutsideClick);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
-  // 5-click activation
+  // 5-click activation reset timer
   useEffect(() => {
     if (clickCount > 0 && clickCount < 5) {
       const timer = setTimeout(() => setClickCount(0), 2000);
       return () => clearTimeout(timer);
     }
-    if (clickCount === 5) {
-      setGravity(true);
-      setClickCount(0);
-      document.querySelectorAll('main h1, main h2, main h3, main p, main a, main li, main span, main strong, main .scroll-reveal').forEach((el, i) => {
-        el.style.transition = `transform ${1.5 + Math.random() * 2}s cubic-bezier(0.55, 0, 1, 0.45)`;
-        el.style.transformOrigin = 'center bottom';
-        setTimeout(() => {
-          el.style.transform = `translateY(${600 + Math.random() * 400}px) rotate(${(Math.random() - 0.5) * 30}deg)`;
-        }, i * 30 + Math.random() * 200);
-      });
-    }
-  }, [clickCount, setGravity]);
+  }, [clickCount]);
 
   const handlePointerDown = useCallback((e) => {
     if (!isGravityEnabled) return;
@@ -60,7 +60,7 @@ export default function Navbar() {
     holdTimerRef.current = setTimeout(() => {
       setGravity(false);
       document.querySelectorAll('main h1, main h2, main h3, main p, main a, main li, main span, main strong, main .scroll-reveal').forEach((el) => {
-        el.style.transition = 'transform 1.2s cubic-bezier(0.34, 1.56, 0.64, 1)';
+        el.style.transition = 'transform 1.2s cubic-bezier(0.22, 1, 0.36, 1)';
         el.style.transform = '';
       });
     }, 600);
@@ -76,9 +76,23 @@ export default function Navbar() {
   const handleClick = useCallback((e) => {
     e.preventDefault();
     if (!isGravityEnabled) {
-      setClickCount((prev) => prev + 1);
+      setClickCount((prev) => {
+        const next = prev + 1;
+        if (next === 5) {
+          setGravity(true);
+          document.querySelectorAll('main h1, main h2, main h3, main p, main a, main li, main span, main strong, main .scroll-reveal').forEach((el, i) => {
+            el.style.transition = `transform ${1.5 + Math.random() * 2}s cubic-bezier(0.55, 0, 1, 0.45)`;
+            el.style.transformOrigin = 'center bottom';
+            setTimeout(() => {
+              el.style.transform = `translateY(${600 + Math.random() * 400}px) rotate(${(Math.random() - 0.5) * 30}deg)`;
+            }, i * 30 + Math.random() * 200);
+          });
+          return 0;
+        }
+        return next;
+      });
     }
-  }, [isGravityEnabled]);
+  }, [isGravityEnabled, setGravity]);
 
   const modeBadge =
     motionMode === 'auto' && isReducedMotion
@@ -115,9 +129,11 @@ export default function Navbar() {
 
         {/* Desktop Nav */}
         <ul className="hidden lg:flex items-center gap-5 m-0 p-0 list-none">
-          <li><a href="#featured" className="text-text-main text-sm font-medium hover:text-white transition-colors duration-200">Projects Gallery</a></li>
-          <li><a href="#experience" className="text-text-main text-sm font-medium hover:text-white transition-colors duration-200">Work Experience</a></li>
-          <li><a href="#skills" className="text-text-main text-sm font-medium hover:text-white transition-colors duration-200">Skills &amp; Education</a></li>
+          <li><a href="#featured" className="text-text-main text-sm font-medium hover:text-white transition-colors duration-200">Projects</a></li>
+          <li><a href="#research" className="text-text-main text-sm font-medium hover:text-white transition-colors duration-200">Research</a></li>
+          <li><a href="#ai-lab" className="text-text-main text-sm font-medium hover:text-white transition-colors duration-200">AI Lab</a></li>
+          <li><a href="#experience" className="text-text-main text-sm font-medium hover:text-white transition-colors duration-200">Experience</a></li>
+          <li><a href="#skills" className="text-text-main text-sm font-medium hover:text-white transition-colors duration-200">Skills</a></li>
           <li><a href="#contact" className="text-text-main text-sm font-medium hover:text-white transition-colors duration-200">Contact</a></li>
           <li>
             <button
@@ -139,18 +155,27 @@ export default function Navbar() {
               type="button"
               onClick={() => setResumeOpen((v) => !v)}
               aria-expanded={resumeOpen}
+              aria-haspopup="menu"
               className="border border-accent-primary text-accent-primary px-4 py-2 rounded-md font-medium text-sm transition-all duration-300 hover:bg-accent-primary/10 cursor-pointer flex items-center gap-1.5"
             >
               Download Resume <i className="fa-solid fa-caret-down"></i>
             </button>
-            {resumeOpen && (
-              <div className="absolute right-0 top-full mt-2 w-48 bg-[#0d1117]/95 border border-card-border rounded-lg shadow-xl flex flex-col p-2 backdrop-blur-md">
-                <a href="/Steve_Wong_Data_Science_Resume.pdf" target="_blank" download className="block px-4 py-2 text-sm text-text-main hover:text-white hover:bg-white/5 rounded-md transition-colors">Data Science / ML</a>
-                <a href="/Steve_Wong_UIUX_Resume.pdf" target="_blank" download className="block px-4 py-2 text-sm text-text-main hover:text-white hover:bg-white/5 rounded-md transition-colors">UI / UX Design</a>
-                <a href="/Steve_Wong_FullStack_Resume.pdf" target="_blank" download className="block px-4 py-2 text-sm text-text-main hover:text-white hover:bg-white/5 rounded-md transition-colors">Full-Stack SWE</a>
-                <a href="/Steve_Wong_General_Resume.pdf" target="_blank" download className="block px-4 py-2 text-sm text-text-main hover:text-white hover:bg-white/5 rounded-md transition-colors">General / Data</a>
-              </div>
-            )}
+            <AnimatePresence>
+              {resumeOpen && (
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.94, y: -4 }}
+                  animate={{ opacity: 1, scale: 1, y: 0, transition: { duration: 0.15, ease: [0.16, 1, 0.3, 1] } }}
+                  exit={{ opacity: 0, scale: 0.94, y: -4, transition: { duration: 0.1, ease: [0.7, 0, 0.84, 0] } }}
+                  className="origin-top-right absolute right-0 top-full mt-2 w-52 bg-[#0d1117]/95 border border-card-border rounded-lg shadow-xl flex flex-col p-2 backdrop-blur-md"
+                >
+                  <a href="/Steve_Wong_AI_Software_Engineer_Resume.pdf" target="_blank" download className="block px-4 py-2 text-sm text-accent-primary hover:text-white hover:bg-white/5 rounded-md transition-colors font-medium">AI &amp; Software Engineer</a>
+                  <a href="/Steve_Wong_Data_Science_Resume.pdf" target="_blank" download className="block px-4 py-2 text-sm text-text-main hover:text-white hover:bg-white/5 rounded-md transition-colors">Data Science / ML</a>
+                  <a href="/Steve_Wong_UIUX_Resume.pdf" target="_blank" download className="block px-4 py-2 text-sm text-text-main hover:text-white hover:bg-white/5 rounded-md transition-colors">UI / UX Design</a>
+                  <a href="/Steve_Wong_FullStack_Resume.pdf" target="_blank" download className="block px-4 py-2 text-sm text-text-main hover:text-white hover:bg-white/5 rounded-md transition-colors">Full-Stack SWE</a>
+                  <a href="/Steve_Wong_General_Resume.pdf" target="_blank" download className="block px-4 py-2 text-sm text-text-main hover:text-white hover:bg-white/5 rounded-md transition-colors">General / Data</a>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </li>
         </ul>
 
@@ -181,11 +206,14 @@ export default function Navbar() {
       {mobileMenuOpen && (
         <div className="lg:hidden border-t border-white/10 bg-[#0d1117]/95 backdrop-blur-md px-4 py-4 flex flex-col gap-3">
           <a href="#featured" onClick={() => setMobileMenuOpen(false)} className="text-text-main hover:text-white py-1.5 text-sm font-medium">Projects Gallery</a>
+          <a href="#research" onClick={() => setMobileMenuOpen(false)} className="text-text-main hover:text-white py-1.5 text-sm font-medium">Research Papers</a>
+          <a href="#ai-lab" onClick={() => setMobileMenuOpen(false)} className="text-text-main hover:text-white py-1.5 text-sm font-medium">AI Lab</a>
           <a href="#experience" onClick={() => setMobileMenuOpen(false)} className="text-text-main hover:text-white py-1.5 text-sm font-medium">Work Experience</a>
           <a href="#skills" onClick={() => setMobileMenuOpen(false)} className="text-text-main hover:text-white py-1.5 text-sm font-medium">Skills &amp; Education</a>
           <a href="#contact" onClick={() => setMobileMenuOpen(false)} className="text-text-main hover:text-white py-1.5 text-sm font-medium">Contact</a>
           <div className="border-t border-white/10 pt-3 flex flex-col gap-1.5">
             <span className="text-xs font-mono text-accent-primary uppercase tracking-wider">Resumes</span>
+            <a href="/Steve_Wong_AI_Software_Engineer_Resume.pdf" target="_blank" download className="text-sm text-accent-primary hover:text-white py-1 font-medium">AI &amp; Software Engineer</a>
             <a href="/Steve_Wong_Data_Science_Resume.pdf" target="_blank" download className="text-sm text-text-main hover:text-white py-1">Data Science / ML</a>
             <a href="/Steve_Wong_UIUX_Resume.pdf" target="_blank" download className="text-sm text-text-main hover:text-white py-1">UI / UX Design</a>
             <a href="/Steve_Wong_FullStack_Resume.pdf" target="_blank" download className="text-sm text-text-main hover:text-white py-1">Full-Stack SWE</a>
