@@ -17,6 +17,8 @@ export default function ThreeBackground({ isStarted }) {
     const skipBtnRef = useRef(null);
     const [isVisible, setIsVisible] = useState(true);
     const tlRef = useRef(null);
+    const isStartedRef = useRef(isStarted);
+    const skipIntroOnMount = useGalleryStore((state) => state.isIntroFinished);
 
     const isPanelOpen = useStore(state => state.isPanelOpen);
     const isPanelOpenRef = useRef(isPanelOpen);
@@ -37,7 +39,8 @@ export default function ThreeBackground({ isStarted }) {
     }, [shouldReduceMotion]);
 
     useEffect(() => {
-        if (isStarted && tlRef.current) {
+        isStartedRef.current = isStarted;
+        if (isStarted && tlRef.current && !useGalleryStore.getState().isIntroFinished) {
             tlRef.current.play();
         }
     }, [isStarted]);
@@ -50,9 +53,11 @@ export default function ThreeBackground({ isStarted }) {
 
 
         // --- Configuration ---
-        const PARTICLE_COUNT = 20000;
-        const BG_PARTICLE_COUNT = 15000;
+        const isMobileOrTablet = window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 1024;
+        const PARTICLE_COUNT = isMobileOrTablet ? 5000 : 16000;
+        const BG_PARTICLE_COUNT = isMobileOrTablet ? 2000 : 8000;
         const SHAPE_SCALE = 12;
+        const usePostProcessing = !isMobileOrTablet;
 
         // --- DOM References ---
         const container = containerRef.current;
@@ -395,11 +400,30 @@ export default function ThreeBackground({ isStarted }) {
         function generatePointsFromImage(imageSrc, particleCount, scale = 1.0, options = {}) {
             const { edgeDetect = false, edgeThreshold = 15 } = options;
             return new Promise((resolve) => {
+                let settled = false;
+                const resolveFallback = () => {
+                    if (settled) return;
+                    settled = true;
+                    const arr = new Float32Array(particleCount * 3);
+                    for (let i = 0; i < particleCount; i++) {
+                        const theta = Math.random() * Math.PI * 2;
+                        const r = Math.random() * 10;
+                        arr[i * 3] = r * Math.cos(theta);
+                        arr[i * 3 + 1] = r * Math.sin(theta);
+                        arr[i * 3 + 2] = (Math.random() - 0.5) * 2;
+                    }
+                    resolve(arr);
+                };
+
+                const timeoutId = setTimeout(resolveFallback, 2500);
                 const img = new Image();
                 img.crossOrigin = "Anonymous";
                 img.src = imageSrc;
 
                 img.onload = () => {
+                    if (settled) return;
+                    settled = true;
+                    clearTimeout(timeoutId);
                     const c = document.createElement('canvas');
                     const ctx = c.getContext('2d');
 
@@ -464,16 +488,9 @@ export default function ThreeBackground({ isStarted }) {
 
                 // Fallback if image fails to load
                 img.onerror = () => {
+                    clearTimeout(timeoutId);
                     console.warn(`Image "${imageSrc}" not found, using fallback shape`);
-                    const arr = new Float32Array(particleCount * 3);
-                    for (let i = 0; i < particleCount; i++) {
-                        const theta = Math.random() * Math.PI * 2;
-                        const r = Math.random() * 10;
-                        arr[i * 3] = r * Math.cos(theta);
-                        arr[i * 3 + 1] = r * Math.sin(theta);
-                        arr[i * 3 + 2] = (Math.random() - 0.5) * 2;
-                    }
-                    resolve(arr);
+                    resolveFallback();
                 };
             });
         }
@@ -645,25 +662,43 @@ export default function ThreeBackground({ isStarted }) {
         );
         camera.position.z = 50;
 
-        const renderer = new THREE.WebGLRenderer({
-            canvas: canvas,
-            alpha: true,
-            antialias: true
-        });
+        let renderer;
+        try {
+            renderer = new THREE.WebGLRenderer({
+                canvas: canvas,
+                alpha: true,
+                antialias: !isMobileOrTablet,
+                powerPreference: isMobileOrTablet ? 'low-power' : 'high-performance'
+            });
+        } catch (err) {
+            console.warn('[ThreeBackground] WebGL unavailable, switching to Lite Mode.', err);
+            useStore.getState().setAutoReduced('webgl-unavailable');
+            window.dispatchEvent(new CustomEvent('three-load-progress', { detail: { progress: 100 } }));
+            return;
+        }
+
+        const handleContextLost = (e) => {
+            e.preventDefault();
+            useStore.getState().setAutoReduced('webgl-unavailable');
+        };
+        canvas.addEventListener('webglcontextlost', handleContextLost, false);
+
         renderer.setSize(window.innerWidth, window.innerHeight);
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileOrTablet ? 1.25 : 2));
         renderer.setClearColor(0x0d1117, 1);
 
         // ============================================================
         // 3.5. POST-PROCESSING (Vanilla Implementation)
         // ============================================================
 
-        const renderTarget = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
-            minFilter: THREE.LinearFilter,
-            magFilter: THREE.LinearFilter,
-            format: THREE.RGBAFormat,
-            samples: 4 // Enable MSAA on the render target if supported
-        });
+        const renderTarget = usePostProcessing
+            ? new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
+                minFilter: THREE.LinearFilter,
+                magFilter: THREE.LinearFilter,
+                format: THREE.RGBAFormat,
+                samples: 4 // Enable MSAA on desktop render target
+            })
+            : null;
 
         const orthoCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
         const quadScene = new THREE.Scene();
@@ -671,7 +706,7 @@ export default function ThreeBackground({ isStarted }) {
 
         const postMaterial = new THREE.ShaderMaterial({
             uniforms: {
-                tDiffuse: { value: renderTarget.texture },
+                tDiffuse: { value: renderTarget ? renderTarget.texture : null },
                 uOffset: { value: 0.0 }
             },
             vertexShader: `
@@ -1188,7 +1223,7 @@ export default function ThreeBackground({ isStarted }) {
 
             function animate() {
                 animationId = requestAnimationFrame(animate);
-                if (isPanelOpenRef.current) return;
+                if (document.hidden || isPanelOpenRef.current) return;
 
                 // FPS Monitoring
                 const now = performance.now();
@@ -1349,28 +1384,33 @@ export default function ThreeBackground({ isStarted }) {
                     bgParticles.rotation.x = Math.sin(staticElapsed * 0.2 + 1.0) * 0.08;
                 }
 
-                // 1. Render main scene to the render target
-                renderer.setRenderTarget(renderTarget);
-                renderer.render(scene, camera);
+                if (usePostProcessing && renderTarget) {
+                    // 1. Render main scene to the render target
+                    renderer.setRenderTarget(renderTarget);
+                    renderer.render(scene, camera);
 
-                // 2. Track Scroll Velocity for Signature Post-Processing
-                if (!reduceMotionRef.current && useGalleryStore.getState().isIntroFinished) {
-                    const velocity = smoothVelocity.get();
-                    const targetAberration = Math.min(Math.abs(velocity) * 0.00003, 0.1);
-                    postMaterial.uniforms.uOffset.value = targetAberration;
+                    // 2. Track Scroll Velocity for Signature Post-Processing
+                    if (!reduceMotionRef.current && useGalleryStore.getState().isIntroFinished) {
+                        const velocity = smoothVelocity.get();
+                        const targetAberration = Math.min(Math.abs(velocity) * 0.00003, 0.1);
+                        postMaterial.uniforms.uOffset.value = targetAberration;
+                    } else {
+                        postMaterial.uniforms.uOffset.value = 0.0;
+                    }
+
+                    // Glitch Easter Egg Override
+                    if (now < glitchEndTime) {
+                        postMaterial.uniforms.uOffset.value = Math.random() * 0.15;
+                        material.uniforms.uDriftStrength.value = Math.random() * 2.0;
+                    }
+
+                    // 3. Render full-screen quad to the actual screen
+                    renderer.setRenderTarget(null);
+                    renderer.render(quadScene, orthoCamera);
                 } else {
-                    postMaterial.uniforms.uOffset.value = 0.0;
+                    renderer.setRenderTarget(null);
+                    renderer.render(scene, camera);
                 }
-
-                // Glitch Easter Egg Override
-                if (now < glitchEndTime) {
-                    postMaterial.uniforms.uOffset.value = Math.random() * 0.15;
-                    material.uniforms.uDriftStrength.value = Math.random() * 2.0;
-                }
-
-                // 3. Render full-screen quad to the actual screen
-                renderer.setRenderTarget(null);
-                renderer.render(quadScene, orthoCamera);
             }
             animate();
 
@@ -1573,8 +1613,9 @@ export default function ThreeBackground({ isStarted }) {
                 // Mark intro as finished so Gallery scroll sync can take over
                 useGalleryStore.getState().setIntroFinished(true);
 
-                // Reduce the number of drawn particles to 3000 for the scroll effect
+                // Reduce the number of drawn particles for the scroll effect
                 geometry.setDrawRange(0, 3000);
+                bgGeometry.setDrawRange(0, isMobileOrTablet ? 1000 : 2500);
 
                 // Import Motion scroll and map page scroll progress to camera
                 import('motion').then(({ scroll }) => {
@@ -1700,12 +1741,24 @@ export default function ThreeBackground({ isStarted }) {
                 camera.aspect = window.innerWidth / window.innerHeight;
                 camera.updateProjectionMatrix();
                 renderer.setSize(window.innerWidth, window.innerHeight);
-                renderTarget.setSize(window.innerWidth, window.innerHeight);
+                if (renderTarget) renderTarget.setSize(window.innerWidth, window.innerHeight);
             };
             window.addEventListener('resize', handleResize);
 
+            // If user toggled Full Graphics ON after already entering in Lite Mode,
+            // skip the intro overlay and start directly in the ambient background state.
+            if (useGalleryStore.getState().isIntroFinished) {
+                updatePositionsToShape(getDefaultFieldPositions(3000));
+                material.uniforms.uProgress.value = 1.0;
+                material.uniforms.uDriftStrength.value = 0.25;
+                cleanup();
+            } else if (isStartedRef.current) {
+                tl.play();
+            }
+
             return () => {
                 unsubscribeGallery();
+                canvas.removeEventListener('webglcontextlost', handleContextLost, false);
                 window.removeEventListener('resize', handleResize);
                 window.removeEventListener('keydown', handleKeyDownEasterEggs);
                 window.removeEventListener('mousemove', handleMouseMoveBH);
@@ -1724,7 +1777,7 @@ export default function ThreeBackground({ isStarted }) {
                 bgMaterial.dispose();
                 postMaterial.dispose();
                 quadGeo.dispose();
-                renderTarget.dispose();
+                if (renderTarget) renderTarget.dispose();
                 scene.remove(particles);
                 scene.remove(bgParticles);
                 if (tl) tl.kill();
@@ -1745,11 +1798,16 @@ export default function ThreeBackground({ isStarted }) {
     if (!isVisible) return null;
 
     return (
-        <div ref={containerRef} className="fixed inset-0 z-[9999] bg-[#0d1117]">
+        <div
+            ref={containerRef}
+            className={`fixed inset-0 ${skipIntroOnMount ? '-z-[30] bg-transparent' : 'z-[9999] bg-[#0d1117]'}`}
+        >
             <canvas ref={canvasRef} className="w-full h-full block" />
-            <button ref={skipBtnRef} className="absolute bottom-5 right-5 z-[10000] bg-transparent border border-accent-primary text-accent-primary px-4 py-2 rounded font-inter text-sm cursor-pointer transition-colors hover:bg-accent-primary/15">
-                Skip Intro
-            </button>
+            {!skipIntroOnMount && (
+                <button ref={skipBtnRef} className="absolute bottom-5 right-5 z-[10000] bg-transparent border border-accent-primary text-accent-primary px-4 py-2 rounded font-inter text-sm cursor-pointer transition-colors hover:bg-accent-primary/15">
+                    Skip Intro
+                </button>
+            )}
         </div>
     );
 }

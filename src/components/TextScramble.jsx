@@ -1,53 +1,47 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
+import { useStore } from "@/store/useStore";
 
 const CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*()_+";
 
 export default function TextScramble({ text, className }) {
-  // Start with normal text
   const [displayText, setDisplayText] = useState(text);
   const [isTriggered, setIsTriggered] = useState(false);
   const requestRef = useRef();
+  const isReducedMotion = useStore((s) => s.isReducedMotion);
 
-  // Listen for the trigger event
   useEffect(() => {
     const handleStart = () => setIsTriggered(true);
     window.addEventListener("start-scramble", handleStart);
-
     return () => window.removeEventListener("start-scramble", handleStart);
   }, []);
 
-  // Decode animation loop
   useEffect(() => {
-    if (!isTriggered) return;
+    if (!isTriggered || isReducedMotion) {
+      return;
+    }
 
     let startTime;
-    const duration = 2500; // 2.5 seconds
+    const duration = 2500;
     const length = text.length;
 
     const animate = (time) => {
       if (!startTime) startTime = time;
       const elapsed = time - startTime;
       const t = Math.min(elapsed / duration, 1);
-      // easeOutQuart for a smooth, decelerating matrix reveal effect
       const progress = 1 - Math.pow(1 - t, 4);
 
       let currentText = "";
       for (let i = 0; i < length; i++) {
-        // Character resolve point based on left-to-right index
         const resolvePoint = (i / length) * 0.9;
 
         if (progress > resolvePoint) {
-          // If we passed the resolve point, show the real character
           currentText += text[i];
+        } else if (text[i] === " ") {
+          currentText += " ";
         } else {
-          // Otherwise, show a random character (preserve spaces)
-          if (text[i] === " ") {
-            currentText += " ";
-          } else {
-            currentText += CHARS[Math.floor(Math.random() * CHARS.length)];
-          }
+          currentText += CHARS[Math.floor(Math.random() * CHARS.length)];
         }
       }
 
@@ -61,7 +55,8 @@ export default function TextScramble({ text, className }) {
     requestRef.current = requestAnimationFrame(animate);
 
     return () => cancelAnimationFrame(requestRef.current);
-  }, [isTriggered, text]);
+  }, [isTriggered, isReducedMotion, text]);
 
-  return <span className={className}>{displayText}</span>;
+  const renderedText = !isTriggered || isReducedMotion ? text : displayText;
+  return <span className={className}>{renderedText}</span>;
 }

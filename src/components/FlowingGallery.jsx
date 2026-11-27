@@ -6,6 +6,7 @@ import ProjectCard from './ProjectCard';
 
 import { useInView } from 'motion/react';
 import { useGalleryStore } from '@/store/useGalleryStore';
+import { useStore } from '@/store/useStore';
 
 function getShapeForCategory(category) {
   if (category.includes('Astrophysics')) return 'STAR_SYSTEM';
@@ -24,7 +25,9 @@ export default function FlowingGallery({ projects, onSelectProject }) {
     }
   }, [isTitleInView]);
 
-  const shouldReduceMotion = useReducedMotion();
+  const osReducedMotion = useReducedMotion();
+  const appReducedMotion = useStore((s) => s.isReducedMotion);
+  const shouldReduceMotion = Boolean(osReducedMotion || appReducedMotion);
 
   const [isDesktop, setIsDesktop] = useState(true);
 

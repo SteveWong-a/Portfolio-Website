@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, useMotionValue, useSpring } from 'motion/react';
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import useSound from 'use-sound';
 import { useStore } from '@/store/useStore';
 
@@ -13,9 +13,9 @@ const dockItems = [
   { id: 'contact', icon: 'fa-solid fa-envelope', label: 'Contact', href: '#contact' },
 ];
 
-function DockItem({ item, index, hoveredIndex, setHoveredIndex, playTick }) {
+function DockItem({ item, index, hoveredIndex, setHoveredIndex, playTick, isReducedMotion }) {
   const ref = useRef(null);
-  
+
   const x = useMotionValue(0);
   const y = useMotionValue(0);
   const springX = useSpring(x, { stiffness: 300, damping: 20 });
@@ -25,20 +25,18 @@ function DockItem({ item, index, hoveredIndex, setHoveredIndex, playTick }) {
   const isNeighbor = hoveredIndex !== null && Math.abs(hoveredIndex - index) === 1;
 
   let scale = 1;
-  if (isHovered) scale = 1.4;
-  else if (isNeighbor) scale = 1.15;
+  if (!isReducedMotion) {
+    if (isHovered) scale = 1.35;
+    else if (isNeighbor) scale = 1.15;
+  }
 
   const handleMouseMove = (e) => {
-    if (!ref.current) return;
+    if (isReducedMotion || !ref.current) return;
     const rect = ref.current.getBoundingClientRect();
     const centerX = rect.left + rect.width / 2;
     const centerY = rect.top + rect.height / 2;
-    const distanceX = e.clientX - centerX;
-    const distanceY = e.clientY - centerY;
-    
-    // Magnetic pull: translates the icon inside the button bounds
-    x.set(distanceX * 0.3);
-    y.set(distanceY * 0.3);
+    x.set((e.clientX - centerX) * 0.3);
+    y.set((e.clientY - centerY) * 0.3);
   };
 
   const handleMouseEnter = () => {
@@ -60,20 +58,19 @@ function DockItem({ item, index, hoveredIndex, setHoveredIndex, playTick }) {
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
       animate={{ scale }}
-      transition={{ type: "spring", bounce: 0.5, visualDuration: 0.3 }}
-      className="relative w-12 h-12 flex items-center justify-center rounded-sm bg-white/5 hover:bg-white/20 transition-colors border border-transparent hover:border-white/20 group"
+      transition={isReducedMotion ? { duration: 0.15 } : { type: "spring", bounce: 0.5, visualDuration: 0.3 }}
+      className="relative w-10 h-10 sm:w-12 sm:h-12 shrink-0 flex items-center justify-center rounded-sm bg-white/5 hover:bg-white/20 transition-colors border border-transparent hover:border-white/20 group"
+      aria-label={item.label}
     >
-      {/* Icon with magnetic translation */}
-      <motion.div style={{ x: springX, y: springY }} className="flex items-center justify-center w-full h-full">
-        <i className={`${item.icon} text-lg text-text-main group-hover:text-white transition-colors`}></i>
+      <motion.div style={isReducedMotion ? undefined : { x: springX, y: springY }} className="flex items-center justify-center w-full h-full">
+        <i className={`${item.icon} text-base sm:text-lg text-text-main group-hover:text-white transition-colors`}></i>
       </motion.div>
-      
-      {/* Tooltip */}
+
       {isHovered && (
         <motion.div
           initial={{ opacity: 0, y: 10, scale: 0.8 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
-          className="absolute -top-12 px-3 py-1.5 bg-card-bg border border-card-border rounded-sm text-xs font-mono tracking-wider text-[#00FFFF]/80 whitespace-nowrap shadow-xl"
+          className="hidden sm:block absolute -top-12 px-3 py-1.5 bg-card-bg border border-card-border rounded-sm text-xs font-mono tracking-wider text-[#00FFFF]/80 whitespace-nowrap shadow-xl"
         >
           {item.label}
         </motion.div>
@@ -85,70 +82,132 @@ function DockItem({ item, index, hoveredIndex, setHoveredIndex, playTick }) {
 export default function Dock() {
   const [hoveredIndex, setHoveredIndex] = useState(null);
   const [isMuted, setIsMuted] = useState(false);
+  const [resumeOpen, setResumeOpen] = useState(false);
+  const resumeRef = useRef(null);
+
   const toggleHud = useStore((state) => state.toggleHud);
   const isHudActive = useStore((state) => state.isHudActive);
-  
-  // use-sound integration
-  const [playTick] = useSound('/sounds/tick.mp3', { volume: 0.15, soundEnabled: !isMuted });
+  const motionMode = useStore((state) => state.motionMode);
+  const isReducedMotion = useStore((state) => state.isReducedMotion);
+  const autoReason = useStore((state) => state.autoReason);
+  const cycleMotionMode = useStore((state) => state.cycleMotionMode);
+
+  const [playTick] = useSound('/sounds/tick.mp3', {
+    volume: 0.15,
+    soundEnabled: !isMuted && !isReducedMotion,
+  });
+
+  useEffect(() => {
+    const handleOutside = (e) => {
+      if (resumeRef.current && !resumeRef.current.contains(e.target)) {
+        setResumeOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', handleOutside);
+    return () => document.removeEventListener('pointerdown', handleOutside);
+  }, []);
+
+  const modeTitle =
+    motionMode === 'auto'
+      ? `Motion: Auto (${isReducedMotion ? `Lite — ${autoReason || 'detected'}` : 'Full'})`
+      : `Motion: ${motionMode === 'reduced' ? 'Lite (Reduced Animations)' : 'Full Graphics'}`;
+
+  const modeIcon =
+    motionMode === 'reduced' || (motionMode === 'auto' && isReducedMotion)
+      ? 'fa-leaf'
+      : motionMode === 'full'
+        ? 'fa-wand-magic-sparkles'
+        : 'fa-gauge-high';
+
+  const modeColorClass =
+    motionMode === 'reduced' || (motionMode === 'auto' && isReducedMotion)
+      ? 'bg-accent-green/20 text-accent-green border-accent-green/50 hover:bg-accent-green/30'
+      : motionMode === 'full'
+        ? 'bg-accent-secondary/20 text-accent-secondary border-accent-secondary/50 hover:bg-accent-secondary/30'
+        : 'bg-accent-primary/15 text-accent-primary border-accent-primary/40 hover:bg-accent-primary/25';
 
   return (
-    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[100] pointer-events-none" data-hud-target="NAVIGATION_DOCK">
-      <motion.nav 
-        initial={{ y: 100, opacity: 0 }}
+    <div className="fixed bottom-4 sm:bottom-6 left-1/2 -translate-x-1/2 z-[100] pointer-events-none max-w-[calc(100vw-1rem)]" data-hud-target="NAVIGATION_DOCK">
+      <motion.nav
+        initial={isReducedMotion ? { opacity: 1, y: 0 } : { y: 100, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        transition={{ type: "spring", bounce: 0.3, duration: 0.8, delay: 0.5 }}
-        className="pointer-events-auto bg-white/5 backdrop-blur-xl border border-white/10 p-3 rounded-sm flex items-center gap-2 shadow-[0_10px_30px_rgba(0,0,0,0.5)]"
+        transition={isReducedMotion ? { duration: 0.2 } : { type: "spring", bounce: 0.3, duration: 0.8, delay: 0.5 }}
+        className="pointer-events-auto bg-white/5 backdrop-blur-xl border border-white/10 p-2 sm:p-3 rounded-sm flex items-center gap-1.5 sm:gap-2 shadow-[0_10px_30px_rgba(0,0,0,0.5)] overflow-visible"
       >
         {dockItems.map((item, index) => (
-          <DockItem 
-            key={item.id} 
-            item={item} 
-            index={index} 
-            hoveredIndex={hoveredIndex} 
-            setHoveredIndex={setHoveredIndex} 
-            playTick={playTick} 
+          <DockItem
+            key={item.id}
+            item={item}
+            index={index}
+            hoveredIndex={hoveredIndex}
+            setHoveredIndex={setHoveredIndex}
+            playTick={playTick}
+            isReducedMotion={isReducedMotion}
           />
         ))}
-        
-        <div className="w-[1px] h-8 bg-white/20 mx-2"></div>
+
+        <div className="w-[1px] h-7 sm:h-8 bg-white/20 mx-1 sm:mx-2 shrink-0"></div>
+
+        {/* Lite / Reduced Motion Mode Toggle */}
+        <motion.button
+          whileHover={isReducedMotion ? undefined : { scale: 1.1 }}
+          whileTap={{ scale: 0.95 }}
+          onClick={cycleMotionMode}
+          title={modeTitle}
+          aria-label={modeTitle}
+          className={`w-10 h-10 sm:w-12 sm:h-12 shrink-0 flex items-center justify-center rounded-sm transition-colors border cursor-pointer ${modeColorClass}`}
+        >
+          <i className={`fa-solid ${modeIcon} text-base sm:text-lg`}></i>
+        </motion.button>
 
         {/* Volume Toggle */}
-        <motion.button 
-          whileHover={{ scale: 1.1 }}
+        <motion.button
+          whileHover={isReducedMotion ? undefined : { scale: 1.1 }}
           whileTap={{ scale: 0.95 }}
           onClick={() => setIsMuted(!isMuted)}
-          className="w-12 h-12 flex items-center justify-center rounded-sm bg-white/5 hover:bg-white/20 text-text-main hover:text-white transition-colors"
+          aria-label={isMuted ? 'Unmute UI sounds' : 'Mute UI sounds'}
+          className="w-10 h-10 sm:w-12 sm:h-12 shrink-0 flex items-center justify-center rounded-sm bg-white/5 hover:bg-white/20 text-text-main hover:text-white transition-colors cursor-pointer"
         >
-          <i className={`fa-solid ${isMuted ? 'fa-volume-xmark' : 'fa-volume-high'} text-lg`}></i>
+          <i className={`fa-solid ${isMuted || isReducedMotion ? 'fa-volume-xmark' : 'fa-volume-high'} text-base sm:text-lg`}></i>
         </motion.button>
-        
+
         {/* HUD Mode Toggle */}
-        <motion.button 
-          whileHover={{ scale: 1.1 }}
+        <motion.button
+          whileHover={isReducedMotion ? undefined : { scale: 1.1 }}
           whileTap={{ scale: 0.95 }}
           onClick={toggleHud}
-          className={`w-12 h-12 flex items-center justify-center rounded-sm transition-colors border ${isHudActive ? 'bg-[#00FFFF]/20 text-[#00FFFF] border-[#00FFFF]/50 shadow-[0_0_15px_rgba(0,255,255,0.4)]' : 'bg-white/5 hover:bg-white/20 text-text-main hover:text-white border-transparent hover:border-white/20'}`}
+          className={`hidden sm:flex w-12 h-12 shrink-0 items-center justify-center rounded-sm transition-colors border cursor-pointer ${
+            isHudActive
+              ? 'bg-[#00FFFF]/20 text-[#00FFFF] border-[#00FFFF]/50 shadow-[0_0_15px_rgba(0,255,255,0.4)]'
+              : 'bg-white/5 hover:bg-white/20 text-text-main hover:text-white border-transparent hover:border-white/20'
+          }`}
           title="Toggle Vision HUD (Press 'H')"
+          aria-label="Toggle Vision HUD"
         >
           <i className="fa-solid fa-vr-cardboard text-lg"></i>
         </motion.button>
-        
+
         {/* Resume Download Dropdown / Button in Dock */}
-        <div className="relative group pointer-events-auto">
-          <motion.button 
-            whileHover={{ scale: 1.1 }}
+        <div className="relative pointer-events-auto shrink-0" ref={resumeRef}>
+          <motion.button
+            whileHover={isReducedMotion ? undefined : { scale: 1.1 }}
             whileTap={{ scale: 0.95 }}
-            className="w-12 h-12 flex items-center justify-center rounded-sm bg-[#00FFFF]/20 text-[#00FFFF] border border-[#00FFFF]/30 hover:bg-[#00FFFF]/40 transition-colors"
+            onClick={() => setResumeOpen((v) => !v)}
+            aria-expanded={resumeOpen}
+            aria-label="Download Resume"
+            className="w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center rounded-sm bg-[#00FFFF]/20 text-[#00FFFF] border border-[#00FFFF]/30 hover:bg-[#00FFFF]/40 transition-colors cursor-pointer"
           >
-            <i className="fa-solid fa-file-arrow-down text-lg"></i>
+            <i className="fa-solid fa-file-arrow-down text-base sm:text-lg"></i>
           </motion.button>
-          
-          <div className="absolute bottom-full mb-4 right-0 w-48 bg-card-bg border border-white/10 rounded-sm shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 flex flex-col p-2 backdrop-blur-md">
-            <a href="/Steve_Wong_Data_Science_Resume.pdf" target="_blank" download className="block px-4 py-2 text-sm font-mono tracking-wider text-[#00FFFF]/80 hover:text-[#00FFFF] hover:bg-white/5 rounded-sm transition-colors">Data Science / ML</a>
-            <a href="/Steve_Wong_UIUX_Resume.pdf" target="_blank" download className="block px-4 py-2 text-sm font-mono tracking-wider text-[#00FFFF]/80 hover:text-[#00FFFF] hover:bg-white/5 rounded-sm transition-colors">UI / UX Design</a>
-            <a href="/Steve_Wong_FullStack_Resume.pdf" target="_blank" download className="block px-4 py-2 text-sm font-mono tracking-wider text-[#00FFFF]/80 hover:text-[#00FFFF] hover:bg-white/5 rounded-sm transition-colors">Full-Stack SWE</a>
-            <a href="/Steve_Wong_General_Resume.pdf" target="_blank" download className="block px-4 py-2 text-sm font-mono tracking-wider text-[#00FFFF]/80 hover:text-[#00FFFF] hover:bg-white/5 rounded-sm transition-colors">General / Data</a>
-          </div>
+
+          {resumeOpen && (
+            <div className="absolute bottom-full mb-3 right-0 w-48 bg-[#0d1117]/95 border border-white/15 rounded-sm shadow-xl flex flex-col p-2 backdrop-blur-md">
+              <a href="/Steve_Wong_Data_Science_Resume.pdf" target="_blank" download className="block px-4 py-2 text-sm font-mono tracking-wider text-[#00FFFF]/80 hover:text-[#00FFFF] hover:bg-white/5 rounded-sm transition-colors">Data Science / ML</a>
+              <a href="/Steve_Wong_UIUX_Resume.pdf" target="_blank" download className="block px-4 py-2 text-sm font-mono tracking-wider text-[#00FFFF]/80 hover:text-[#00FFFF] hover:bg-white/5 rounded-sm transition-colors">UI / UX Design</a>
+              <a href="/Steve_Wong_FullStack_Resume.pdf" target="_blank" download className="block px-4 py-2 text-sm font-mono tracking-wider text-[#00FFFF]/80 hover:text-[#00FFFF] hover:bg-white/5 rounded-sm transition-colors">Full-Stack SWE</a>
+              <a href="/Steve_Wong_General_Resume.pdf" target="_blank" download className="block px-4 py-2 text-sm font-mono tracking-wider text-[#00FFFF]/80 hover:text-[#00FFFF] hover:bg-white/5 rounded-sm transition-colors">General / Data</a>
+            </div>
+          )}
         </div>
       </motion.nav>
     </div>

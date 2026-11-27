@@ -6,6 +6,7 @@ import { useRef, useEffect, useState } from 'react';
 // We'll define variants inside the component to respond to useReducedMotion
 
 import { useGalleryStore } from '@/store/useGalleryStore';
+import { useStore } from '@/store/useStore';
 
 export default function ProjectCard({ 
   category, 
@@ -31,7 +32,9 @@ export default function ProjectCard({
     }
   }, [isInView, isGalleryItem, index, shape]);
 
-  const shouldReduceMotion = useReducedMotion();
+  const osReducedMotion = useReducedMotion();
+  const appReducedMotion = useStore((s) => s.isReducedMotion);
+  const shouldReduceMotion = Boolean(osReducedMotion || appReducedMotion);
 
   const containerVariants = {
     hidden: { 
@@ -99,7 +102,7 @@ export default function ProjectCard({
 
     window.addEventListener('deviceorientation', handleOrientation);
     return () => window.removeEventListener('deviceorientation', handleOrientation);
-  }, [x, y]);
+  }, [x, y, shouldReduceMotion]);
 
 
   const iconColorStyle = icon?.props?.style?.color || 'var(--color-accent-primary)';

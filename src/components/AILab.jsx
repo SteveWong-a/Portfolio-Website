@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useRef } from 'react';
+import { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { useStore } from '@/store/useStore';
 
 const TABS = [
   { id: 'sketch', label: 'Sketch Retrieval' },
@@ -27,8 +28,9 @@ export default function AILab() {
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`relative px-4 py-2 text-sm font-medium transition-colors whitespace-nowrap ${activeTab === tab.id ? 'text-white' : 'text-text-muted hover:text-white/80'
-                }`}
+              className={`relative px-4 py-2 text-sm font-medium transition-colors whitespace-nowrap ${
+                activeTab === tab.id ? 'text-white' : 'text-text-muted hover:text-white/80'
+              }`}
             >
               {activeTab === tab.id && (
                 <motion.div
@@ -57,6 +59,44 @@ export default function AILab() {
   );
 }
 
+function LazyDemoFrame({ src, title, sandbox }) {
+  const isReducedMotion = useStore((s) => s.isReducedMotion);
+  const [manualLoaded, setManualLoaded] = useState(false);
+
+  if (isReducedMotion && !manualLoaded) {
+    return (
+      <div className="flex-1 w-full rounded-xl overflow-hidden border border-white/10 bg-white/5 relative min-h-[420px] md:min-h-[600px] flex flex-col items-center justify-center p-6 text-center gap-4">
+        <i className="fa-solid fa-wifi text-2xl text-accent-primary/80"></i>
+        <div>
+          <p className="text-white font-medium mb-1">Lite Mode Active — External Demo Deferred</p>
+          <p className="text-text-muted text-sm max-w-md">
+            Loading embedded Gradio/Hugging Face apps on demand saves bandwidth and memory.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setManualLoaded(true)}
+          className="px-5 py-2.5 rounded border border-accent-primary text-accent-primary text-sm font-mono hover:bg-accent-primary/15 transition-colors cursor-pointer"
+        >
+          Load Interactive Demo
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex-1 w-full rounded-xl overflow-hidden border border-white/10 bg-white/5 relative min-h-[420px] md:min-h-[600px]">
+      <iframe
+        src={src}
+        loading="lazy"
+        className="absolute inset-0 w-full h-full border-0"
+        title={title}
+        sandbox={sandbox}
+      ></iframe>
+    </div>
+  );
+}
+
 function SketchRetrieval() {
   return (
     <motion.div
@@ -65,7 +105,7 @@ function SketchRetrieval() {
       exit={{ opacity: 0, y: -10 }}
       className="flex flex-col h-full w-full"
     >
-      <div className="flex justify-between items-center mb-4">
+      <div className="flex flex-wrap justify-between items-center gap-2 mb-4">
         <div>
           <h3 className="text-xl font-bold text-white mb-1">Sketch Retrieval</h3>
           <p className="text-text-muted text-sm">Interactive Gradio deployment.</p>
@@ -75,14 +115,11 @@ function SketchRetrieval() {
         </div>
       </div>
 
-      <div className="flex-1 w-full rounded-xl overflow-hidden border border-white/10 bg-white/5 relative min-h-[600px]">
-        <iframe
-          src="https://sketch-retrieval.onrender.com/"
-          className="absolute inset-0 w-full h-full border-0"
-          title="Sketch Retrieval Gradio Space"
-          sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-        ></iframe>
-      </div>
+      <LazyDemoFrame
+        src="https://sketch-retrieval.onrender.com/"
+        title="Sketch Retrieval Gradio Space"
+        sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+      />
     </motion.div>
   );
 }
@@ -95,7 +132,7 @@ function GazeAnywhere() {
       exit={{ opacity: 0, y: -10 }}
       className="flex flex-col h-full w-full"
     >
-      <div className="flex justify-between items-center mb-4">
+      <div className="flex flex-wrap justify-between items-center gap-2 mb-4">
         <div>
           <h3 className="text-xl font-bold text-white mb-1">GazeAnywhere</h3>
           <p className="text-text-muted text-sm">Interactive Gradio deployment.</p>
@@ -105,14 +142,10 @@ function GazeAnywhere() {
         </div>
       </div>
 
-      <div className="flex-1 w-full rounded-xl overflow-hidden border border-white/10 bg-white/5 relative min-h-[600px]">
-        {/* Use the hf.space domain to allow embedding without X-Frame-Options errors */}
-        <iframe
-          src="https://steveawong-gazeanywhere-web.hf.space"
-          className="absolute inset-0 w-full h-full border-0"
-          title="GazeAnywhere Gradio Space"
-        ></iframe>
-      </div>
+      <LazyDemoFrame
+        src="https://steveawong-gazeanywhere-web.hf.space"
+        title="GazeAnywhere Gradio Space"
+      />
     </motion.div>
   );
 }
@@ -125,7 +158,7 @@ function AIDrawingPredictor() {
       exit={{ opacity: 0, y: -10 }}
       className="flex flex-col h-full w-full"
     >
-      <div className="flex justify-between items-center mb-4">
+      <div className="flex flex-wrap justify-between items-center gap-2 mb-4">
         <div>
           <h3 className="text-xl font-bold text-white mb-1">AI Drawing Predictor</h3>
           <p className="text-text-muted text-sm">Interactive Gradio deployment.</p>
@@ -135,13 +168,10 @@ function AIDrawingPredictor() {
         </div>
       </div>
 
-      <div className="flex-1 w-full rounded-xl overflow-hidden border border-white/10 bg-white/5 relative min-h-[600px]">
-        <iframe
-          src="https://steveawong-ai-drawing-predictor.hf.space"
-          className="absolute inset-0 w-full h-full border-0"
-          title="AI Drawing Predictor Gradio Space"
-        ></iframe>
-      </div>
+      <LazyDemoFrame
+        src="https://steveawong-ai-drawing-predictor.hf.space"
+        title="AI Drawing Predictor Gradio Space"
+      />
     </motion.div>
   );
 }

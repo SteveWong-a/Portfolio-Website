@@ -15,6 +15,7 @@ import { useStore } from '@/store/useStore';
 import AILab from '@/components/AILab';
 import FlowingGallery from '@/components/FlowingGallery';
 import VisionHudOverlay from '@/components/VisionHudOverlay';
+import PerformanceWatcher from '@/components/PerformanceWatcher';
 
 const FEATURED_PROJECTS = [
   {
@@ -128,6 +129,8 @@ export default function Home() {
   const setPanelOpen = useStore((state) => state.setPanelOpen);
   const isHudActive = useStore((state) => state.isHudActive);
   const toggleHud = useStore((state) => state.toggleHud);
+  const isReducedMotion = useStore((state) => state.isReducedMotion);
+  const isHydrated = useStore((state) => state.isHydrated);
 
   useEffect(() => {
     setPanelOpen(!!selectedProject);
@@ -164,8 +167,16 @@ export default function Home() {
   }, [toggleHud]);
 
   useEffect(() => {
+    if (isReducedMotion) {
+      document.querySelectorAll('.scroll-reveal').forEach((el) => {
+        el.style.opacity = '1';
+        el.style.transform = 'none';
+      });
+      return;
+    }
+
     // Scroll reveal animation using Motion
-    inView(".scroll-reveal:not(header.hero.scroll-reveal, header.hero *)", (element) => {
+    const stop = inView(".scroll-reveal:not(header.hero.scroll-reveal, header.hero *)", (element) => {
       animate(
         element,
         { opacity: 1, y: [40, 0] },
@@ -173,13 +184,16 @@ export default function Home() {
       );
       return () => { };
     });
-  }, []);
+    return () => {
+      if (typeof stop === 'function') stop();
+    };
+  }, [isReducedMotion]);
 
   return (
     <>
+      <PerformanceWatcher />
       <InitializerOverlay onStart={() => setIsStarted(true)} />
-      <ThreeBackground isStarted={isStarted} />
-      <canvas id="dotted-wave" className="fixed top-0 left-0 w-screen h-screen pointer-events-none -z-20"></canvas>
+      {isHydrated && !isReducedMotion && <ThreeBackground isStarted={isStarted} />}
       <CursorSpotlight />
 
       <Navbar />
