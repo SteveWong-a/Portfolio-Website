@@ -34,7 +34,8 @@ export default function ProjectCard({
 
   const osReducedMotion = useReducedMotion();
   const appReducedMotion = useStore((s) => s.isReducedMotion);
-  const shouldReduceMotion = Boolean(osReducedMotion || appReducedMotion);
+  const isHydrated = useStore((s) => s.isHydrated);
+  const shouldReduceMotion = isHydrated && (osReducedMotion || appReducedMotion);
 
   const containerVariants = {
     hidden: { 

@@ -6,7 +6,7 @@ export default function Hero() {
       <div className="inline-flex items-center gap-2 bg-accent-primary/10 text-accent-primary px-3 py-1.5 rounded-full text-xs font-semibold tracking-wide uppercase mb-6 border border-accent-primary/20 shadow-[0_0_10px_rgba(88,166,255,0.2)]">
         <i className="fa-solid fa-graduation-cap" aria-hidden="true"></i> Computer Science at UIUC
       </div>
-      <h1 className="text-3xl md:text-4xl font-bold text-white mb-6 leading-tight">
+      <h1 tabIndex={-1} className="text-3xl md:text-4xl font-bold text-white mb-6 leading-tight">
         Hi, I&apos;m <TextScramble text="Steve Wong" className="text-gradient" />.
       </h1>
       <p className="text-lg text-text-muted mb-10 leading-relaxed font-light">

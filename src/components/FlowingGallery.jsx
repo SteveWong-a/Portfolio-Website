@@ -27,7 +27,8 @@ export default function FlowingGallery({ projects, onSelectProject }) {
 
   const osReducedMotion = useReducedMotion();
   const appReducedMotion = useStore((s) => s.isReducedMotion);
-  const shouldReduceMotion = Boolean(osReducedMotion || appReducedMotion);
+  const isHydrated = useStore((s) => s.isHydrated);
+  const shouldReduceMotion = isHydrated && (osReducedMotion || appReducedMotion);
 
   const [isDesktop, setIsDesktop] = useState(true);
 
@@ -78,7 +79,7 @@ export default function FlowingGallery({ projects, onSelectProject }) {
 
   if (shouldReduceMotion) {
     return (
-      <section id="featured" className="pt-24 mt-20 border-t border-card-border/50 max-w-6xl mx-auto px-6">
+      <section id="featured" ref={targetRef} className="pt-24 mt-20 border-t border-card-border/50 max-w-6xl mx-auto px-6">
         <div ref={titleRef} className="mb-12">
           <h2 className="text-3xl font-bold text-white mb-2 font-fira tracking-tight">Flowing Gallery</h2>
           <p className="text-text-muted text-lg max-w-sm">A narrative journey through flagship web applications, machine learning deployments, and published research papers.</p>

@@ -1,24 +1,29 @@
 "use client";
 
 import { motion, AnimatePresence } from 'motion/react';
-import { useState, useEffect, useCallback } from 'react';
-import useSound from 'use-sound';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useStore } from '@/store/useStore';
 import { useGalleryStore } from '@/store/useGalleryStore';
 
 export default function InitializerOverlay({ onStart }) {
   const [isStarted, setIsStarted] = useState(false);
   const [progress, setProgress] = useState(0);
+  const audioRef = useRef(null);
+  const introFinished = useGalleryStore((s) => s.isIntroFinished);
+
+  useEffect(() => {
+    if (introFinished) return;
+    return () => {
+      audioRef.current?.pause();
+      audioRef.current = null;
+    };
+  }, [introFinished]);
 
   const isHydrated = useStore((s) => s.isHydrated);
   const isReducedMotion = useStore((s) => s.isReducedMotion);
   const autoReason = useStore((s) => s.autoReason);
   const setMotionMode = useStore((s) => s.setMotionMode);
   const setAutoReduced = useStore((s) => s.setAutoReduced);
-
-  const [play, { sound }] = useSound('/sounds/animation_sound.mp3', {
-    volume: 0,
-  });
 
   useEffect(() => {
     const handleProgress = (e) => {
@@ -34,11 +39,24 @@ export default function InitializerOverlay({ onStart }) {
       setIsStarted(true);
 
       if (withSound) {
+        // Lazy-load intro audio only when user clicks INITIALIZE SEQUENCE
         try {
-          play();
-          if (sound) {
-            sound.fade(0, 0.5, 2000);
-          }
+          const audio = new Audio('/sounds/animation_sound.mp3');
+          audioRef.current = audio;
+          audio.volume = 0;
+          audio.play()
+            .then(() => {
+              let start = null;
+              const fade = (now) => {
+                if (audioRef.current !== audio) return;
+                if (start === null) start = now;
+                const t = Math.max(0, Math.min((now - start) / 2000, 1));
+                audio.volume = Math.max(0, Math.min(1, t * 0.5));
+                if (t < 1) requestAnimationFrame(fade);
+              };
+              requestAnimationFrame(fade);
+            })
+            .catch(() => {});
         } catch {
           // Ignore audio playback errors on restricted mobile browsers
         }
@@ -49,16 +67,19 @@ export default function InitializerOverlay({ onStart }) {
 
       onStart();
     },
-    [isStarted, play, sound, onStart]
+    [isStarted, onStart]
   );
 
   // Auto-skip overlay when Reduced Motion / Lite Mode is active (e.g. slow Wi-Fi or OS preference)
   useEffect(() => {
-    if (isHydrated && isReducedMotion && !isStarted) {
+    if (!isHydrated || (!isReducedMotion && autoReason !== 'webgl-unavailable')) return;
+    if (isStarted) {
+      useGalleryStore.getState().setIntroFinished(true);
+    } else {
       const id = setTimeout(() => enterSite(false), 0);
       return () => clearTimeout(id);
     }
-  }, [isHydrated, isReducedMotion, isStarted, enterSite]);
+  }, [isHydrated, isReducedMotion, autoReason, isStarted, enterSite]);
 
   // Watchdog: if 3D scene hasn't finished loading within 3.5s, fall back to Lite Mode so the user is never stuck
   useEffect(() => {

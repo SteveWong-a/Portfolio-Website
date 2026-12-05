@@ -4,7 +4,7 @@
 // ============================================================
 
 "use client";
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { gsap } from 'gsap';
 import { useReducedMotion, useScroll, useVelocity, useSpring } from 'motion/react';
@@ -15,11 +15,11 @@ import { CONSTELLATION_DESIGNS, CONSTELLATION_MAP, resolveVisitorDesign } from '
 export default function ThreeBackground({ isStarted }) {
     const canvasRef = useRef(null);
     const containerRef = useRef(null);
-    const skipBtnRef = useRef(null);
-    const [isVisible, setIsVisible] = useState(true);
-    const tlRef = useRef(null);
-    const isStartedRef = useRef(isStarted);
-    const skipIntroOnMount = useGalleryStore((state) => state.isIntroFinished);
+    const dialogRef = useRef(null);
+    const scrollerRef = useRef(null);
+    const scrubRef = useRef(null);
+    const finishRef = useRef(null);
+    const introFinished = useGalleryStore((state) => state.isIntroFinished);
 
     const isPanelOpen = useStore(state => state.isPanelOpen);
     const isPanelOpenRef = useRef(isPanelOpen);
@@ -40,17 +40,18 @@ export default function ThreeBackground({ isStarted }) {
     }, [shouldReduceMotion]);
 
     useEffect(() => {
-        isStartedRef.current = isStarted;
-        if (isStarted && tlRef.current && !useGalleryStore.getState().isIntroFinished) {
-            tlRef.current.play();
-        }
-    }, [isStarted]);
+        const dialog = dialogRef.current;
+        if (!isStarted || introFinished || !dialog) return;
+        dialog.showModal();
+        scrollerRef.current.focus({ preventScroll: true });
+        return () => dialog.close();
+    }, [isStarted, introFinished]);
 
     useEffect(() => {
         if (!canvasRef.current || !containerRef.current) return;
 
         let animationId;
-        let tl;
+        let disposed = false;
 
 
         // --- Configuration ---
@@ -63,7 +64,6 @@ export default function ThreeBackground({ isStarted }) {
         // --- DOM References ---
         const container = containerRef.current;
         const canvas = canvasRef.current;
-        const skipBtn = skipBtnRef.current;
 
         if (!container || !canvas) return;
 
@@ -683,6 +683,7 @@ export default function ThreeBackground({ isStarted }) {
             });
         } catch (err) {
             console.warn('[ThreeBackground] WebGL unavailable, switching to Lite Mode.', err);
+            useGalleryStore.getState().setIntroFinished(true);
             useStore.getState().setAutoReduced('webgl-unavailable');
             window.dispatchEvent(new CustomEvent('three-load-progress', { detail: { progress: 100 } }));
             return;
@@ -690,6 +691,7 @@ export default function ThreeBackground({ isStarted }) {
 
         const handleContextLost = (e) => {
             e.preventDefault();
+            useGalleryStore.getState().setIntroFinished(true);
             useStore.getState().setAutoReduced('webgl-unavailable');
         };
         canvas.addEventListener('webglcontextlost', handleContextLost, false);
@@ -869,6 +871,7 @@ export default function ThreeBackground({ isStarted }) {
 
         uniform float uTime;
         uniform float uProgress;
+        uniform float uIntro;
         uniform float uDriftStrength;
         uniform float uScale;
         uniform float uTransitX;
@@ -899,7 +902,9 @@ export default function ThreeBackground({ isStarted }) {
             pos.z += nz * 6.0 * driftFactor;
 
             // Subtle continuous breathing even when formed
-            float breathe = snoise(pos * 0.1 + uTime * 0.15) * 0.5 * uProgress;
+            // Intro shapes stay luminous as their morph buffers switch at each stop.
+            float visibility = mix(uProgress, 1.0, uIntro);
+            float breathe = snoise(pos * 0.1 + uTime * 0.15) * 0.5 * visibility;
             pos += vec3(breathe);
 
             // Black Hole Distortion — strong gravitational pull toward cursor
@@ -919,7 +924,7 @@ export default function ThreeBackground({ isStarted }) {
 
             // Size attenuation
                         // Size attenuation
-            float size = mix(2.0, 3.5, uProgress);
+            float size = mix(2.0, 3.5, visibility);
             
             // Dynamic Exoplanet Transit Cutout
             // If the point is in the front hemisphere and inside the moving planet radius
@@ -935,7 +940,7 @@ export default function ThreeBackground({ isStarted }) {
             gl_Position = projectionMatrix * mvPosition;
 
             // Alpha based on distance and progress
-            float baseAlpha = mix(0.3, 0.85, uProgress) + aRandom * 0.15;
+            float baseAlpha = mix(0.3, 0.85, visibility) + aRandom * 0.15;
             vAlpha = uAlphaOverride > 0.0 ? max(baseAlpha, uAlphaOverride) : baseAlpha;
             vRandom = aRandom;
         }
@@ -974,6 +979,7 @@ export default function ThreeBackground({ isStarted }) {
             uniforms: {
                 uTime: { value: 0 },
                 uProgress: { value: 0.0 },
+                uIntro: { value: 1.0 },
                 uDriftStrength: { value: 1.0 },
                 uScale: { value: 1.5 },
                 uTransitX: { value: -50.0 },
@@ -1382,6 +1388,7 @@ export default function ThreeBackground({ isStarted }) {
 
         async function initShapesAndTimeline() {
             const dispatchProgress = (val) => {
+                if (disposed) return;
                 window.dispatchEvent(new CustomEvent('three-load-progress', { detail: { progress: val } }));
             };
             dispatchProgress(10);
@@ -1566,7 +1573,7 @@ export default function ThreeBackground({ isStarted }) {
             window.addEventListener('pointerup', handleConstellationPointerUp);
             window.addEventListener('click', handleConstellationClick);
 
-            const clock = new THREE.Clock();
+            let previousFrame = performance.now();
 
             function animate() {
                 animationId = requestAnimationFrame(animate);
@@ -1594,7 +1601,16 @@ export default function ThreeBackground({ isStarted }) {
                     }
                 }
 
-                const dt = clock.getDelta();
+                const dt = Math.min((now - previousFrame) / 1000, 0.1);
+                previousFrame = now;
+
+                if (!enteredPortfolio && displayedTime !== targetTime) {
+                    const nextTime = THREE.MathUtils.damp(displayedTime, targetTime, 16, dt);
+                    displayedTime = reduceMotionRef.current || Math.abs(nextTime - targetTime) < 0.001
+                        ? targetTime : nextTime;
+                    renderIntro(displayedTime);
+                    if (displayedTime === tl.duration()) cleanup();
+                }
 
                 if (reduceMotionRef.current) {
                     // Freeze time for reduced motion
@@ -1800,8 +1816,9 @@ export default function ThreeBackground({ isStarted }) {
                 }
 
                 // Gentle oscillating rotation so text remains front-facing
-                if (!window.isAligning && !reduceMotionRef.current && !useGalleryStore.getState().isGravityEnabled) {
-                    particles.rotation.y = Math.sin(staticElapsed * 0.15) * 0.2;
+                if (!reduceMotionRef.current && !useGalleryStore.getState().isGravityEnabled) {
+                    const sway = enteredPortfolio ? 0.2 : introSway;
+                    particles.rotation.y = Math.sin(staticElapsed * 0.15) * sway;
                 }
 
                 // Background oscillates ±15 degrees (0.2618 radians)
@@ -1840,17 +1857,21 @@ export default function ThreeBackground({ isStarted }) {
                     renderer.render(scene, camera);
                 }
             }
-            animate();
 
             // ============================================================
-            // 8. GSAP TIMELINE — THE NARRATIVE SEQUENCE
+            // 8. SCROLL-CONTROLLED PARTICLE SEQUENCE
             // ============================================================
 
-            const tl = gsap.timeline({
-                paused: true,
-                delay: 0.5
-            });
-            tlRef.current = tl;
+            const tl = gsap.timeline({ paused: true });
+            const morphs = [];
+            const scatteredShape = startPositions.slice();
+
+            function addMorph(target, duration, ease) {
+                const at = tl.duration();
+                const from = morphs.at(-1)?.target ?? scatteredShape;
+                morphs.push({ at, from, target, duration, ease: gsap.parseEase(ease) });
+                return at;
+            }
 
             const unsubscribeGallery = useGalleryStore.subscribe(
                 (state, prevState) => {
@@ -1896,7 +1917,6 @@ export default function ThreeBackground({ isStarted }) {
                         gsap.to(particles.position, { x: 0, y: 0, z: 0, duration: 2.5, ease: "power3.out" });
                         gsap.to(material.uniforms.uScale, { value: 1.5, duration: 2.5, ease: "power3.out" });
                         gsap.to(bgMaterial.uniforms.uColor.value, { r: 0.345, g: 0.651, b: 1.0, duration: 2.5 });
-                        window.isAligning = false; // Restore normal rotation
 
                         updatePositionsToShape(newTarget);
 
@@ -1914,13 +1934,8 @@ export default function ThreeBackground({ isStarted }) {
             material.uniforms.uDriftStrength.value = 1.0;
 
             // --- Scene 1: Water Bottle (Fluidity/Aquatics) — Water Blue ---
-            tl.add(() => updatePositionsToShape(bottleShape))
-                .to(material.uniforms.uColor.value, { r: 0.1, g: 0.5, b: 0.9, duration: 0.5 })
-                .to(material.uniforms.uProgress, {
-                    value: 1.0,
-                    duration: 2.0,
-                    ease: "power2.inOut"
-                }, "<")
+            const bottleAt = addMorph(bottleShape, 2, "power2.inOut");
+            tl.to(material.uniforms.uColor.value, { r: 0.1, g: 0.5, b: 0.9, duration: 0.5 }, bottleAt)
                 .to(material.uniforms.uDriftStrength, {
                     value: 0.1,
                     duration: 2.0,
@@ -1928,141 +1943,146 @@ export default function ThreeBackground({ isStarted }) {
                 }, "<")
                 .to(camera.position, { z: 40, duration: 2.0, ease: "power2.inOut" }, "<");
 
-            tl.to({}, { duration: 1.5 }); // Hold
-
             // --- Transition 1 (Explode): Bottle → Eagle Scout Medal — Metallic Silver-Blue ---
-            tl.to(material.uniforms.uDriftStrength, { value: 8.0, duration: 1.0, ease: "power2.in" })
+            tl.to(material.uniforms.uDriftStrength, { value: 1.3, duration: 1.0, ease: "power2.in" })
                 .to(material.uniforms.uColor.value, { r: 0.85, g: 0.9, b: 0.95, duration: 1.0 }, "<");
 
-            tl.add(() => updatePositionsToShape(eagleShape))
-                .to(material.uniforms.uProgress, { value: 1.0, duration: 1.5, ease: "power2.out" })
-                .to(material.uniforms.uDriftStrength, { value: 0.1, duration: 1.5, ease: "power2.out" }, "<")
+            const eagleAt = addMorph(eagleShape, 1.5, "power2.out");
+            tl.to(material.uniforms.uDriftStrength, { value: 0.1, duration: 1.5, ease: "power2.out" }, eagleAt)
                 .to(camera.position, { z: 45, y: 0, duration: 1.5, ease: "power2.out" }, "<");
-
-            tl.to({}, { duration: 1.5 }); // Hold
 
             // --- Transition 2 (Implode → Explode): Scout Logo → CV Bounding Box — Green ---
             tl.to(material.uniforms.uScale, { value: 0.01, duration: 1.0, ease: "power3.in" })
                 .to(material.uniforms.uColor.value, { r: 0.2, g: 0.9, b: 0.4, duration: 1.0 }, "<");
 
-            tl.add(() => {
-                updatePositionsToShape(cvBoxShape);
-                material.uniforms.uDriftStrength.value = 15.0;
-            })
-                .to(material.uniforms.uScale, { value: 1.5, duration: 0.5, ease: "power4.out" })
-                .to(material.uniforms.uProgress, { value: 1.0, duration: 1.5, ease: "power2.out" }, "<")
-                .to(material.uniforms.uDriftStrength, { value: 0.1, duration: 1.5, ease: "power2.out" }, "<")
+            const boxAt = addMorph(cvBoxShape, 1.5, "power2.out");
+            tl.to(material.uniforms.uScale, { value: 1.5, duration: 0.5, ease: "power4.out" }, boxAt)
+                .to(material.uniforms.uDriftStrength, { value: 0.1, duration: 1.5, ease: "power2.out" }, boxAt)
                 .to(camera.position, { z: 40, y: 0, duration: 1.5, ease: "power2.out" }, "<");
 
             tl.to(camera.position, { z: 15, duration: 2.0, ease: "power4.in" }); // Zoom into bounding box
 
             // --- Transition 3 (Explode): CV Box → Telescope — Purple ---
-            tl.to(material.uniforms.uDriftStrength, { value: 10.0, duration: 1.0, ease: "power2.in" })
+            tl.to(material.uniforms.uDriftStrength, { value: 1.5, duration: 1.0, ease: "power2.in" })
                 .to(material.uniforms.uColor.value, { r: 0.73, g: 0.54, b: 1.0, duration: 1.0 }, "<");
 
-            tl.add(() => {
-                updatePositionsToShape(transitShape);
-                material.uniforms.uTransitX.value = -20.0;
-            })
-                .to(material.uniforms.uProgress, { value: 1.0, duration: 2.0, ease: "power2.out" })
-                .to(material.uniforms.uDriftStrength, { value: 0.1, duration: 2.0, ease: "power2.out" }, "<")
-                .to(camera.position, { z: 50, x: 0, y: 0, duration: 2.0, ease: "elastic.out(1, 0.5)" }, "<")
-                .to(material.uniforms.uTransitX, { value: 20.0, duration: 3.5, ease: "linear" }, "<");
+            const transitAt = addMorph(transitShape, 2, "power2.out");
+            tl.to(material.uniforms.uDriftStrength, { value: 0.1, duration: 2.0, ease: "power2.out" }, transitAt)
+                .to(camera.position, { z: 50, x: 0, y: 0, duration: 2.0, ease: "power2.inOut" }, "<")
+                .fromTo(material.uniforms.uTransitX, { value: -20 }, { value: 20, duration: 3.5, ease: "none", immediateRender: false }, transitAt);
 
-            tl.to({}, { duration: 0.0 }); // Hold
+            tl.set(material.uniforms.uTransitX, { value: -1000 });
 
             // --- Transition 4 (Implode → Explode): Telescope → Steve Wong Text — Blue ---
             tl.to(material.uniforms.uScale, { value: 0.01, duration: 1.0, ease: "power3.in" })
                 .to(material.uniforms.uColor.value, { r: 0.345, g: 0.651, b: 1.0, duration: 1.0 }, "<");
 
-            tl.add(() => {
-                updatePositionsToShape(textShape);
-                material.uniforms.uDriftStrength.value = 12.0;
-                material.uniforms.uTransitX.value = -1000.0; // Hide the transit hole
-            })
-                .to(material.uniforms.uScale, { value: 1.5, duration: 0.5, ease: "power4.out" })
-                .to(material.uniforms.uProgress, { value: 1.0, duration: 2.0, ease: "power2.out" }, "<")
-                .to(material.uniforms.uDriftStrength, { value: 0.05, duration: 2.0, ease: "power2.out" }, "<")
+            const textAt = addMorph(textShape, 2, "power2.out");
+            tl.to(material.uniforms.uScale, { value: 1.5, duration: 0.5, ease: "power4.out" }, textAt)
+                .to(material.uniforms.uDriftStrength, { value: 0.1, duration: 2, ease: "power2.out" }, textAt)
                 .to(camera.position, { z: 65, y: 0, duration: 2.0, ease: "power2.out" }, "<");
 
-            tl.to({}, { duration: 1.5 }); // Hold on text longer
+            // Land the particle signature on the name in the portfolio heading.
+            const landing = { progress: 0 };
+            tl.to(landing, { progress: 1, duration: 2, ease: "power2.inOut" })
+                .to(container, { opacity: 0, duration: 0.8, ease: "power2.inOut" }, "-=0.5");
 
-            // --- Scene 6: Shrink and align exactly to the DOM text ---
-            tl.to({}, {
-                duration: 2.0,
-                onStart: () => {
-                    window.isAligning = true; // Stop the auto-rotation in the render loop
+            const textBounds = new THREE.Box3().setFromArray(textShape);
+            const textWidth = textBounds.max.x - textBounds.min.x;
+            const heading = document.querySelector('.hero h1');
+            const name = heading?.querySelector('span');
+            let currentMorph;
+            let introSway = 0.2;
+            let enteredPortfolio = false;
+            let stopPageScroll;
+            let sectionObserver;
 
-                    const span = document.querySelector('.hero h1 span') || document.querySelector('.hero h1');
-                    if (!span) return;
-                    const rect = span.getBoundingClientRect();
+            // Each finished shape gets a flat scroll range, like a centered Flowing Gallery card.
+            const stops = [...morphs.map(morph => morph.at + morph.duration), tl.duration()];
+            let targetTime = stops[0];
+            let displayedTime = targetTime;
 
-                    // Screen center of the DOM element
-                    const targetScreenX = rect.left + rect.width / 2;
-                    const targetScreenY = rect.top + rect.height / 2;
+            function scrubIntro() {
+                if (disposed || enteredPortfolio) return;
+                const scroller = scrollerRef.current;
+                const distance = scroller ? scroller.scrollHeight - scroller.clientHeight : 0;
+                const offset = scroller?.scrollTop ?? 0;
+                const atEnd = distance > 0 && offset >= distance - 1;
+                const progress = atEnd ? 1 : THREE.MathUtils.clamp(offset / Math.max(1, distance), 0, 1);
+                const position = progress * (stops.length - 1);
+                const segment = Math.min(Math.floor(position), stops.length - 2);
+                const hold = 0.16;
+                const start = segment === 0 ? 0 : hold;
+                const end = segment === stops.length - 2 ? 1 : 1 - hold;
+                const blend = THREE.MathUtils.smoothstep(position - segment, start, end);
+                targetTime = THREE.MathUtils.lerp(stops[segment], stops[segment + 1], blend);
+                dialogRef.current?.style.setProperty('--intro-progress', progress);
+            }
 
-                    // Convert to Normalized Device Coordinates (-1 to 1)
-                    const ndcX = (targetScreenX / window.innerWidth) * 2 - 1;
-                    const ndcY = -(targetScreenY / window.innerHeight) * 2 + 1;
+            function renderIntro(time) {
+                tl.time(time, true);
+                const morph = morphs.findLast(item => item.at <= time);
+                if (morph !== currentMorph) {
+                    geometry.attributes.position.array.set(morph.from);
+                    geometry.attributes.aTarget.array.set(morph.target);
+                    geometry.attributes.position.needsUpdate = true;
+                    geometry.attributes.aTarget.needsUpdate = true;
+                    currentMorph = morph;
+                }
 
-                    // Calculate visible world boundaries at z=0 from camera at z=65
-                    const vFOV = THREE.MathUtils.degToRad(camera.fov);
-                    const height = 2 * Math.tan(vFOV / 2) * camera.position.z;
-                    const width = height * camera.aspect;
-
-                    // The exact world position to move the particles to
-                    const targetWorldX = ndcX * (width / 2);
-                    const targetWorldY = ndcY * (height / 2);
-
-                    // Calculate precise scale to match DOM text width
-                    // Measure the actual particle text bounding box width from the target positions
-                    const tgtAttr = geometry.attributes.aTarget;
-                    let minX = Infinity, maxX = -Infinity;
-                    for (let i = 0; i < PARTICLE_COUNT; i++) {
-                        const x = tgtAttr.array[i * 3];
-                        if (x < minX) minX = x;
-                        if (x > maxX) maxX = x;
+                const blend = morph.ease(Math.min(1, (time - morph.at) / morph.duration));
+                material.uniforms.uProgress.value = blend;
+                const portraitScale = Math.min(1, camera.aspect / 0.85);
+                let scale = portraitScale;
+                introSway = 0.2;
+                particles.position.set(0, 0, 0);
+                if (morph.target === textShape && textWidth > 0) {
+                    const height = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.position.z;
+                    const unitsPerPixel = height / window.innerHeight;
+                    // Fit the fully formed signature, including its shader scale, on every viewport.
+                    const signatureScale = height * camera.aspect * 0.72 / (textWidth * 1.5);
+                    scale = THREE.MathUtils.lerp(portraitScale, signatureScale, blend);
+                    const fit = landing.progress;
+                    introSway = THREE.MathUtils.lerp(0.2, 0.025, blend) * (1 - fit);
+                    if (fit > 0 && name) {
+                        const rect = name.getBoundingClientRect();
+                        particles.position.set(
+                            (rect.left + rect.width / 2 - window.innerWidth / 2) * unitsPerPixel * fit,
+                            (window.innerHeight / 2 - rect.top - rect.height / 2) * unitsPerPixel * fit, 0
+                        );
+                        scale = THREE.MathUtils.lerp(scale, rect.width * unitsPerPixel / (textWidth * 1.5), fit);
                     }
-                    const particleWorldWidth = maxX - minX;
-                    const fractionOfScreen = particleWorldWidth / width;
-                    const targetScale = (rect.width / window.innerWidth) / fractionOfScreen;
-
-                    // Animate particles to the exact location, scale, and rotation
-                    gsap.to(particles.position, { x: targetWorldX, y: targetWorldY, duration: 2.0, ease: "power2.inOut" });
-                    gsap.to(particles.rotation, { y: 0, x: 0, z: 0, duration: 2.0, ease: "power2.inOut" });
-                    gsap.to(material.uniforms.uScale, { value: targetScale, duration: 2.0, ease: "power2.inOut" });
-
-                    // Fade out the background particles completely
-                    gsap.to(bgMaterial.uniforms.uColor.value, { r: 0, g: 0, b: 0, duration: 1.5 });
                 }
-            });
-
-            // Crossfade the overlay out right as it perfectly lands
-            tl.to(container, {
-                opacity: 0,
-                duration: 0.8,
-                ease: "power2.inOut",
-                onComplete: () => {
-                    cleanup();
-                }
-            }, "-=0.5");
+                particles.scale.setScalar(scale);
+            }
 
             // ============================================================
             // 9. REVEAL PORTFOLIO & CLEANUP
             // ============================================================
 
             function cleanup() {
-                // Push container to the background and make it transparent to reveal page
-                if (container) {
-                    container.style.zIndex = "-30";
-                    container.style.backgroundColor = "transparent";
-                    gsap.to(container, { opacity: 1, duration: 0.5 });
-                }
-                if (skipBtn) {
-                    skipBtn.style.display = "none";
+                if (disposed || enteredPortfolio) return;
+                enteredPortfolio = true;
+                material.uniforms.uIntro.value = 0;
+                tl.kill();
+                const dialog = dialogRef.current;
+                if (dialog?.open) {
+                    dialog.close();
+                    heading?.focus({ preventScroll: true });
                 }
 
-                // Mark intro as finished so Gallery scroll sync can take over
+                container.style.zIndex = "-30";
+                container.style.backgroundColor = "transparent";
+                gsap.fromTo(container, { opacity: 0 }, { opacity: 1, duration: 0.35 });
+                particles.position.set(0, 0, 0);
+                particles.scale.setScalar(1);
+                camera.position.z = 50;
+                updatePositionsToShape(getDefaultFieldPositions(3000));
+                material.uniforms.uTransitX.value = -1000;
+                material.uniforms.uProgress.value = 1;
+                material.uniforms.uDriftStrength.value = 0.25;
+                material.uniforms.uScale.value = 1.5;
+                material.uniforms.uColor.value.setRGB(0.345, 0.651, 1);
                 useGalleryStore.getState().setIntroFinished(true);
 
                 // Reduce the number of drawn particles for the scroll effect
@@ -2071,7 +2091,8 @@ export default function ThreeBackground({ isStarted }) {
 
                 // Import Motion scroll and map page scroll progress to camera
                 import('motion').then(({ scroll }) => {
-                    scroll((progress) => {
+                    if (disposed) return;
+                    stopPageScroll = scroll((progress) => {
                         // progress is 0 to 1
                         // Move the camera down and tilt it as the user scrolls
                         currentScrollProgress = progress;
@@ -2088,7 +2109,7 @@ export default function ThreeBackground({ isStarted }) {
                 const SCROLL_PC = 3000;
                 const intersectingSections = new Set();
                 
-                const sectionObserver = new IntersectionObserver((entries) => {
+                sectionObserver = new IntersectionObserver((entries) => {
                     // Update the set of currently intersecting sections
                     for (const entry of entries) {
                         if (entry.isIntersecting) {
@@ -2126,7 +2147,6 @@ export default function ThreeBackground({ isStarted }) {
                         }
 
                         // Reset mesh transforms and enable normal rotation
-                        window.isAligning = false;
                         gsap.to(particles.position, { x: 0, z: 0, duration: 3.0, ease: "power3.out" });
                         gsap.to(particles.rotation, { x: 0, y: 0, z: 0, duration: 3.0, ease: "power3.out" });
                         gsap.to(material.uniforms.uScale, { value: 1.0, duration: 3.0, ease: "power3.out" });
@@ -2180,49 +2200,46 @@ export default function ThreeBackground({ isStarted }) {
                 if (experienceEl) sectionObserver.observe(experienceEl);
                 if (constellationEl) sectionObserver.observe(constellationEl);
 
-                // Store for cleanup
-                window.__sectionObserver = sectionObserver;
+
             }
 
             // ============================================================
             // 10. SKIP BUTTON & RESIZE HANDLER
             // ============================================================
 
-            if (skipBtn) {
-                skipBtn.addEventListener('click', () => {
-                    tl.kill();
-                    gsap.to(container, {
-                        opacity: 0,
-                        duration: 0.6,
-                        ease: "power2.out",
-                        onComplete: () => {
-                            window.dispatchEvent(new CustomEvent('start-scramble'));
-                            cleanup();
-                        }
-                    });
-                });
-            }
+            const skipIntro = () => {
+                window.dispatchEvent(new CustomEvent('start-scramble'));
+                cleanup();
+            };
 
             const handleResize = () => {
                 camera.aspect = window.innerWidth / window.innerHeight;
                 camera.updateProjectionMatrix();
                 renderer.setSize(window.innerWidth, window.innerHeight);
                 if (renderTarget) renderTarget.setSize(window.innerWidth, window.innerHeight);
+                if (!enteredPortfolio) {
+                    scrubIntro();
+                    renderIntro(displayedTime);
+                }
             };
             window.addEventListener('resize', handleResize);
 
             // If user toggled Full Graphics ON after already entering in Lite Mode,
             // skip the intro overlay and start directly in the ambient background state.
-            if (useGalleryStore.getState().isIntroFinished) {
-                updatePositionsToShape(getDefaultFieldPositions(3000));
-                material.uniforms.uProgress.value = 1.0;
-                material.uniforms.uDriftStrength.value = 0.25;
-                cleanup();
-            } else if (isStartedRef.current) {
-                tl.play();
+            if (!disposed) {
+                scrubRef.current = scrubIntro;
+                finishRef.current = skipIntro;
+                if (useGalleryStore.getState().isIntroFinished) cleanup();
+                else {
+                    scrubIntro();
+                    renderIntro(displayedTime);
+                }
+                animate();
             }
 
             return () => {
+                if (scrubRef.current === scrubIntro) scrubRef.current = null;
+                if (finishRef.current === skipIntro) finishRef.current = null;
                 unsubscribeGallery();
                 canvas.removeEventListener('webglcontextlost', handleContextLost, false);
                 window.removeEventListener('resize', handleResize);
@@ -2238,10 +2255,8 @@ export default function ThreeBackground({ isStarted }) {
                 clearVisitorConstellations();
                 constellationHitGeo.dispose();
                 constellationHitMat.dispose();
-                if (window.__sectionObserver) {
-                    window.__sectionObserver.disconnect();
-                    window.__sectionObserver = null;
-                }
+                sectionObserver?.disconnect();
+                stopPageScroll?.();
                 if (animationId) cancelAnimationFrame(animationId);
                 renderer.dispose();
                 geometry.dispose();
@@ -2253,7 +2268,7 @@ export default function ThreeBackground({ isStarted }) {
                 if (renderTarget) renderTarget.dispose();
                 scene.remove(particles);
                 scene.remove(bgParticles);
-                if (tl) tl.kill();
+                tl.kill();
             };
 
         } // end of initShapesAndTimeline
@@ -2262,24 +2277,41 @@ export default function ThreeBackground({ isStarted }) {
         const cleanupFnPromise = initShapesAndTimeline();
 
         return () => {
+            disposed = true;
             cleanupFnPromise.then(cleanupFn => {
                 if (cleanupFn) cleanupFn();
             });
         };
     }, [smoothVelocity]);
 
-    if (!isVisible) return null;
-
     return (
         <div
             ref={containerRef}
-            className={`fixed inset-0 ${skipIntroOnMount ? '-z-[30] bg-transparent' : 'z-[9999] bg-[#0d1117]'}`}
+            className={`fixed inset-0 ${introFinished ? '-z-[30] bg-transparent' : 'z-[9999] bg-[#0d1117]'}`}
         >
             <canvas ref={canvasRef} className="w-full h-full block" />
-            {!skipIntroOnMount && (
-                <button ref={skipBtnRef} className="absolute bottom-5 right-5 z-[10000] bg-transparent border border-accent-primary text-accent-primary px-4 py-2 rounded font-inter text-sm cursor-pointer transition-colors hover:bg-accent-primary/15">
-                    Skip Intro
-                </button>
+            {!introFinished && (
+                <dialog ref={dialogRef} aria-label="Portfolio introduction"
+                    className="fixed inset-0 m-0 h-dvh w-screen max-h-none max-w-none border-0 bg-transparent p-0 text-text-main backdrop:bg-transparent"
+                    onCancel={event => { event.preventDefault(); finishRef.current?.(); }}>
+                    <div ref={scrollerRef} tabIndex={0} role="region" aria-label="Scroll to explore the introduction"
+                        className="h-full overflow-y-auto overscroll-contain focus-visible:outline-accent-primary focus-visible:-outline-offset-2"
+                        onScroll={() => scrubRef.current?.()}>
+                        <div aria-hidden="true" className="h-[1000%]" />
+                    </div>
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-4 bg-linear-to-t from-bg-color to-transparent px-6 pt-10 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-10">
+                        <div className="pb-2 font-fira text-sm text-text-bold">
+                            Scroll to explore
+                            <div aria-hidden="true" className="mt-2 h-px bg-white/25">
+                                <div className="h-full origin-left bg-accent-primary" style={{ transform: 'scaleX(var(--intro-progress, 0))' }} />
+                            </div>
+                        </div>
+                        <button type="button" onClick={() => finishRef.current?.()}
+                            className="pointer-events-auto min-h-11 rounded border border-accent-primary/60 px-4 text-sm text-accent-primary hover:bg-accent-primary/15 focus-visible:outline-accent-primary">
+                            Skip Intro
+                        </button>
+                    </div>
+                </dialog>
             )}
         </div>
     );
